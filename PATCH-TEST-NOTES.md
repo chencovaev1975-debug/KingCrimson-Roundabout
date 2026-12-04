@@ -1,27 +1,27 @@
-# Time Erase slab visibility fix — verification notes
+# Time Erase visible fractured-surface fix — verification notes
 
 ## Implemented timeline
 
 - Ticks 0–34 (0.00–1.75 s): ordinary world blocks remain visible.
-- Tick 35 (1.75 s): slab field appears in the late internal LevelRenderer pass, while the camera-transformed pose is active; block brightness rises to 1.85x.
-- Ticks 35–36 (1.75–1.85 s): 0.10-second texture-preserving brightness lift.
-- Tick 37 (1.85 s): ordinary chunk layers are suppressed, revealing the cosmic gaps between plates.
+- Ticks 35–36 (1.75–1.85 s): block shader brightness is lifted to 1.85x, preserving surface textures and face detail; no white overlay is used.
+- Tick 35 (1.75 s): the large fractured slab field appears in the same frame as the brightness lift.
+- Tick 37 (1.85 s): ordinary chunk layers are suppressed, so the gaps between slabs reveal the native cosmic skybox.
 - Ticks 78–79 (3.90–4.00 s): slab field fades away.
 - Tick 80 (4.00 s): only the native cosmic skybox remains.
 - Camera shake timing remains unchanged at 2.30 seconds.
 
-## Rendering corrections
+## Rendering correction
 
-- The previous draw call was at renderLevel TAIL, after the renderer's internal camera transform had been restored. The meshes use camera-relative world coordinates. Rendering was moved to the later internal renderLevelLead injection, immediately before the second endLastBatch, when the camera pose remains active and normal terrain has already been drawn.
-- Removed the mismatched manual forward-vector filter; normal GPU frustum clipping handles visibility.
-- Slabs now sample terrain height per cell instead of sharing the player's centre height, preventing them from being buried on slopes.
-- Top faces are grouped before bevel triangles so all upper faces receive the correct top texture mapping.
+The previous implementation injected slab drawing at the HEAD of `renderSky`. That happens before vanilla sky drawing and later world passes. This update moves slab drawing to the TAIL of `renderLevel`, after sky, chunks, entities and particles have completed, so the renderer cannot cover the plates afterward.
 
-## Geometry
+## Geometry correction
 
-- 4.35-block irregular slabs, 0.18–0.30-block bevelled bodies and shallow unique fractures.
-- Top faces remain nearly level, approximately 1–2 cm above the local ground plane.
+- Plate cell size increased from 2.45 to 4.35 blocks.
+- Each slab has an irregular 8-vertex boundary, a thick 0.18–0.30-block bevelled body, and individual shallow fractures.
+- Top surfaces remain within about 2 cm of the common ground plane; slabs do not stack, rotate, or launch.
+
+The effect is client-side only. It does not alter block states, collision, entities, or server world data.
 
 ## Verification status
 
-GitHub Actions must compile the updated patch and Fabric JAR. A real Minecraft in-game test is still required to confirm rendering and visual appearance.
+GitHub Actions must compile the updated source against the pinned Fabric 1.20.1 / Roundabout 3.7.3 checkout. A real in-game test is still required to confirm the final appearance.

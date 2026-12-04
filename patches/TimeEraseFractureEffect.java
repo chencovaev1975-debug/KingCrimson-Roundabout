@@ -614,7 +614,7 @@ public final class TimeEraseFractureEffect {
     private static void createSurfacePlates(ClientLevel level, LocalPlayer player) {
         SURFACE_PLATES.clear();
         if (level == null || player == null) return;
-        int fallbackY = Mth.floor(centerY);
+        int fallbackY = (int) Math.floor(centerY);
         long seed = ((long) Math.floor(centerX) * 0x9E3779B97F4A7C15L)
                 ^ ((long) Math.floor(centerZ) * 0xC2B2AE3D27D4EB4FL)
                 ^ 0x4B435F5355524641L;

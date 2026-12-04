@@ -281,16 +281,6 @@ def update_source_once(path, old, new, label):
         raise SystemExit(f"{label}: expected one anchor, found {count}")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
-client_util = root / "common/src/main/java/net/hydra/jojomod/client/ClientUtil.java"
-update_source_once(
-    client_util,
-    """                    if (clientTicker % 2 == 0) {
-                        ClientEffectUtil.spawnTerrainFragment(player);
-                    }""",
-    """                    // The dedicated large 3D debris field replaces Roundabout's tiny terrain fragments.""",
-    "disable tiny default Time Erase terrain fragments"
-)
-
 # Silence the activating client's world audio during Time Erase while retaining
 # only its activation/end sounds, Diavolo theme, and nearby King Crimson impacts.
 sound_manager_mixin = root / "common/src/main/java/net/hydra/jojomod/mixin/soft_and_wet/SoftAndWetSoundManager.java"

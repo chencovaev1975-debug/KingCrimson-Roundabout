@@ -6,7 +6,7 @@ Personal modified Roundabout build for Minecraft Java 1.20.1 / Fabric. Based on 
 
 - Roundabout's native six-face cosmic skybox remains the only world background during Time Erase, including the existing fade in and fade out.
 - Ordinary world blocks remain visible at activation and throughout the opening 2.30 seconds.
-- At 2.30 seconds, on the same tick the camera shake begins, world blocks smoothly darken into the cosmic void over 0.7 seconds; chunk rendering is then suppressed.
+- At 2.30 seconds, on the same tick the camera shake begins, world blocks smoothly darken into the cosmic void over 0.15 seconds; chunk rendering is then suppressed.
 - When Time Erase ends, normal world rendering is restored immediately without a delayed fade-in.
 - The client does not scan or re-render block geometry; no cracks, shards, debris, rocks, or aura are created.
 - No surface cracks, fractured blocks, block shards, floating debris, or rock meshes are created or rendered.

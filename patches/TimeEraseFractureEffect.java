@@ -279,7 +279,7 @@ public final class TimeEraseFractureEffect {
      * shake begins. The frame partial tick keeps the fade smooth above 20 FPS.
      */
     public static float getWorldBlockFadeBrightness() {
-        if (!effectActive) return 1.0F;
+        if (!effectActive || !ClientUtil.isUsingTimeErase) return 1.0F;
 
         float time = elapsedTicks + Minecraft.getInstance().getFrameTime();
         if (time <= SHATTER_TICK) return 1.0F;
@@ -292,14 +292,14 @@ public final class TimeEraseFractureEffect {
 
     /** Stop drawing chunk geometry only after the fade has reached black. */
     public static boolean shouldHideWorldBlocks() {
-        if (!effectActive) return false;
+        if (!effectActive || !ClientUtil.isUsingTimeErase) return false;
         float time = elapsedTicks + Minecraft.getInstance().getFrameTime();
         return time >= SHATTER_TICK + WORLD_FADE_TICKS;
     }
 
     /** Used by the chunk-render RETURN hook to restore the normal shader tint. */
     public static boolean isWorldBlockFadeActive() {
-        return effectActive
+        return effectActive && ClientUtil.isUsingTimeErase
                 && elapsedTicks + Minecraft.getInstance().getFrameTime() > SHATTER_TICK;
     }
 

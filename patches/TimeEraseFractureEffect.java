@@ -74,16 +74,18 @@ public final class TimeEraseFractureEffect {
     private static final int CRACK_GROW_TICKS = 14;
     private static final int CRACK_MESHES_PER_TICK = 260;
     private static final int SHATTER_TICK = 46;
-    // White block overexposure: ticks 39–40 = 1.95–2.05 seconds.
-    private static final int WORLD_FLASH_START_TICK = 39;
-    private static final int WORLD_FLASH_END_TICK = 41;
-    private static final float WORLD_FLASH_MULTIPLIER = 8.0F;
-    // The fractured surface replaces normal chunks after the flash and fades at 4.00 s.
-    private static final int SURFACE_PLATE_REVEAL_TICK = 41;
+    // Brief texture-preserving brightness lift, not a solid-white flash.
+    private static final int BLOCK_BRIGHTEN_START_TICK = 35;
+    private static final int BLOCK_BRIGHTEN_END_TICK = 37;
+    private static final int NORMAL_CHUNK_HIDE_TICK = 37;
+    private static final float BLOCK_BRIGHTEN_MULTIPLIER = 1.85F;
+    // Fractured plates appear in the same frame as the block-brightening pulse.
+    private static final int SURFACE_PLATE_REVEAL_TICK = 35;
     private static final int SURFACE_PLATE_FADE_START_TICK = 78;
     private static final int SURFACE_PLATE_END_TICK = 80;
-    private static final float SURFACE_PLATE_CELL_SIZE = 2.45F;
-    private static final float SURFACE_PLATE_INSET = 0.965F;
+    // Broad slabs, not small square pavers.
+    private static final float SURFACE_PLATE_CELL_SIZE = 4.35F;
+    private static final float SURFACE_PLATE_INSET = 0.94F;
     private static final int CAMERA_SHAKE_END_TICK = 64;
     private static final int CUSTOM_THEME_TICK = 84;
     private static final int ROCK_LIFETIME_TICKS = 50;
@@ -291,26 +293,25 @@ public final class TimeEraseFractureEffect {
      * Smoothly darken chunk geometry toward the black cosmic void after the
      * shake begins. The frame partial tick keeps the fade smooth above 20 FPS.
      */
-    /** Shader multiplier for the brief white overexposure of ordinary world blocks. */
+    /** Briefly brighten rendered block textures without turning the whole surface white. */
     public static float getWorldBlockFadeBrightness() {
         if (!effectActive || !ClientUtil.isUsingTimeErase) return 1.0F;
         float time = elapsedTicks + Minecraft.getInstance().getFrameTime();
-        return time >= WORLD_FLASH_START_TICK && time < WORLD_FLASH_END_TICK
-                ? WORLD_FLASH_MULTIPLIER : 1.0F;
+        return time >= BLOCK_BRIGHTEN_START_TICK && time < BLOCK_BRIGHTEN_END_TICK
+                ? BLOCK_BRIGHTEN_MULTIPLIER : 1.0F;
     }
 
-    /** Hide the normal chunk terrain after the white flash, when the plates take over. */
+    /** Keep normal chunks for the brief brightening pulse, then reveal cosmic gaps. */
     public static boolean shouldHideWorldBlocks() {
         if (!effectActive || !ClientUtil.isUsingTimeErase) return false;
-        return elapsedTicks + Minecraft.getInstance().getFrameTime()
-                >= SURFACE_PLATE_REVEAL_TICK;
+        return elapsedTicks + Minecraft.getInstance().getFrameTime() >= NORMAL_CHUNK_HIDE_TICK;
     }
 
-    /** Reset the chunk shader tint at the end of each flash frame. */
+    /** Reset the chunk shader tint at the end of each brightened chunk layer. */
     public static boolean isWorldBlockFadeActive() {
         if (!effectActive) return false;
         float time = elapsedTicks + Minecraft.getInstance().getFrameTime();
-        return time >= WORLD_FLASH_START_TICK && time < WORLD_FLASH_END_TICK;
+        return time >= BLOCK_BRIGHTEN_START_TICK && time < BLOCK_BRIGHTEN_END_TICK;
     }
 
     public static boolean isWorldAudioMuted() {
@@ -654,8 +655,8 @@ public final class TimeEraseFractureEffect {
                     inset[i][0]=cx+(polygon[i][0]-cx)*SURFACE_PLATE_INSET;
                     inset[i][1]=cz+(polygon[i][1]-cz)*SURFACE_PLATE_INSET;
                 }
-                float topOffset=0.004F+random.nextFloat()*0.004F;
-                float thickness=0.085F+random.nextFloat()*0.045F;
+                float topOffset=0.014F+random.nextFloat()*0.002F;
+                float thickness=0.18F+random.nextFloat()*0.12F;
                 SURFACE_PLATES.add(createSurfacePlate((float)(centerX+cx),baseY+topOffset,
                         (float)(centerZ+cz),inset,cx,cz,thickness,random));
             }
@@ -697,14 +698,14 @@ public final class TimeEraseFractureEffect {
         for(int i=0;i<sides;i++) {
             float x=polygon[i][0]-cx, z=polygon[i][1]-cz;
             // Small faceted height changes stay within about 1.5 cm of the shared plane.
-            vertices[i]=new float[] {x,(random.nextFloat()-0.5F)*0.012F,z};
-            float inset=0.955F+random.nextFloat()*0.015F;
+            vertices[i]=new float[] {x,(random.nextFloat()-0.5F)*0.006F,z};
+            float inset=0.90F+random.nextFloat()*0.025F;
             vertices[sides+i]=new float[] {
                 x*inset,-thickness-random.nextFloat()*0.010F,z*inset
             };
         }
         int centre=sides*2;
-        vertices[centre]=new float[] {0.0F,(random.nextFloat()-0.5F)*0.008F,0.0F};
+        vertices[centre]=new float[] {0.0F,(random.nextFloat()-0.5F)*0.004F,0.0F};
         int[][] faces=new int[sides*3][3];
         int n=0;
         for(int i=0;i<sides;i++) {
@@ -714,14 +715,14 @@ public final class TimeEraseFractureEffect {
             faces[n++]=new int[] {i,sides+next,sides+i};
         }
         return new SurfacePlate(wx,wy,wz,random.nextFloat()*(float)(Math.PI*2.0D),
-                0.0008F+random.nextFloat()*0.0012F,
+                0.0004F+random.nextFloat()*0.0006F,
                 0.84F+random.nextFloat()*0.16F,vertices,faces,sides,
                 createSurfacePlateCracks(random));
     }
 
     /** A selection of plates have unique, shallow 3D fault lines across their upper face. */
     private static RockCrack[] createSurfacePlateCracks(Random random) {
-        if(random.nextFloat()>0.52F) return new RockCrack[0];
+        if(random.nextFloat()>0.68F) return new RockCrack[0];
         List<RockCrack> cracks=new ArrayList<>(6);
         int branches=1+random.nextInt(2);
         for(int branch=0;branch<branches;branch++) {

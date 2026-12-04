@@ -147,8 +147,8 @@ public final class TimeEraseFractureEffect {
             reset();
         }
 
-        // Enforce the sound lifetime directly from the current ability state.
-        // stopTheme also stops the registered event by ID, so no queued copy can continue.
+        // Keep local audio isolation and theme lifecycle from the latest
+        // single-scene build, without scanning or capturing world blocks.
         if (!abilityActive) {
             stopTheme();
             restoreWorldAudio();
@@ -174,47 +174,7 @@ public final class TimeEraseFractureEffect {
             } else {
                 elapsedTicks++;
 
-                // Scan two narrow radial bands per tick. The complete 30-block
-                // snapshot is ready before the 1.05-second violet block flash,
-                // while the work is still divided across multiple client ticks.
-                if (capturedLevel != null && elapsedTicks > 0) {
-                    int firstBand = 1 + (elapsedTicks - 1) * CAPTURE_BANDS_PER_TICK;
-                    for (int bandOffset = 0; bandOffset < CAPTURE_BANDS_PER_TICK; bandOffset++) {
-                        int bandIndex = firstBand + bandOffset;
-                        if (bandIndex >= BAND_COUNT) break;
-                        captureBand(capturedLevel,
-                                (int) Math.floor(centerX),
-                                (int) Math.floor(centerY),
-                                (int) Math.floor(centerZ),
-                                bandIndex);
-                    }
-                }
-
-                // Wait until the full ground ring is captured, then create one
-                // impact-centered fracture graph and clip it into surface columns.
-                // Meshes are still built in batches, keeping frame-time spikes bounded.
-                int captureTicks = (BAND_COUNT + CAPTURE_BANDS_PER_TICK - 1)
-                        / CAPTURE_BANDS_PER_TICK;
-                if (elapsedTicks >= captureTicks) {
-                    if (!crackNetworkCreated) {
-                        createWorldCrackNetwork();
-                        crackNetworkCreated = true;
-                    }
-                    if (!groundCracksCreated) {
-                        buildGroundCracksBatch(CRACK_MESHES_PER_TICK);
-                        if (groundCrackBuildIndex >= GROUND_ANCHORS.size()) {
-                            groundCracksCreated = true;
-                        }
-                    }
-                }
-
-                if (!rocksCreated && elapsedTicks >= SHATTER_TICK) {
-                    createRocks();
-                    rocksCreated = true;
-                }
-
-                // The theme is local to the activating client and cannot start
-                // during the post-ability visual fade.
+                // Keep the established Diavolo theme start/stop timing.
                 if (abilityActive && !customThemePlayed && elapsedTicks >= CUSTOM_THEME_TICK) {
                     themeInstance = SimpleSoundInstance.forUI(ModSounds.DIAVOLO_THEME_EVENT, 1.0F);
                     Minecraft.getInstance().getSoundManager().play(themeInstance);
@@ -252,11 +212,8 @@ public final class TimeEraseFractureEffect {
         appliedCameraShake = 0.0F;
         muteWorldAudio();
 
-        captureBand(level,
-                (int) Math.floor(centerX),
-                (int) Math.floor(centerY),
-                (int) Math.floor(centerZ),
-                0);
+        // No block capture: the hidden terrain is never reconstructed as a
+        // temporary layer, leaving only the native cosmic void behind.
     }
 
     public static void reset() {
@@ -598,30 +555,10 @@ public final class TimeEraseFractureEffect {
                               Camera camera, float partialTick) {
         if (!effectActive || !ClientUtil.isUsingTimeErase || !ClientUtil.renderTimeErase()) return;
 
-        View view = new View(camera);
-        float dissolveProgress = 0.0F;
-        if (elapsedTicks < SHATTER_TICK) {
-            renderCapturedScene(poseStack, buffer, view, 0.0F);
-            buffer.endBatch();
-        } else {
-            // The terrain begins its fast four-tick dissolve on the same frame
-            // that the rock fragments emerge from the fractured surface.
-            dissolveProgress = Math.max(0.0F, Math.min(1.0F,
-                    (elapsedTicks + partialTick - SHATTER_TICK) / (float) GROUND_DISSOLVE_TICKS));
-            if (dissolveProgress < 1.0F) {
-                renderCapturedScene(poseStack, buffer, view, dissolveProgress);
-                buffer.endBatch();
-            }
-        }
-
-        // 3D fracture channels grow outward from the player from 1.60s to 2.30s.
-        // During shatter, each crack disappears with the same terrain column.
-        if (groundCracksCreated && elapsedTicks >= CRACK_START_TICK) {
-            renderGroundCracks(poseStack, buffer, view, partialTick, dissolveProgress);
-        }
-        if (elapsedTicks >= SHATTER_TICK && !ROCKS.isEmpty()) {
-            renderRocks(poseStack, buffer, view, partialTick);
-        }
+        // Clean cosmic-only mode: no captured blocks, 3D ground cracks,
+        // block shards, floating debris or rock meshes are drawn here.
+        // Screen transition, future projections, audio behavior and the
+        // native Time Erase skybox remain active through their existing hooks.
     }
 
     /**

@@ -1,23 +1,26 @@
-# King Crimson — Time Erase Fracture Build
+# King Crimson — Clean Cosmic Time Erase
 
-Personal modified Roundabout build for Minecraft Java 1.20.1 / Fabric.
+Personal modified Roundabout build for Minecraft Java 1.20.1 / Fabric, based on the feature-complete build from November 23 (build #147).
 
 ## Time Erase visuals
 
-- Roundabout's native six-face cosmic skybox and its activation fade are retained.
-- Ordinary chunk geometry remains hidden during Time Erase; no world chunk or block is changed on the client or server.
-- For the first 3 seconds, the local client snapshots up to 4,200 exposed solid blocks in a 60-block horizontal radius and renders them as a temporary visual layer. The radius is scanned in six 10-block rings over the first six client ticks to avoid one large activation-time scan.
-- Dark stone-grey cracks spread outward from the player across the block faces. At 2.40 seconds, the camera receives a short vertical-only shake (no roll, yaw, pitch, FOV pulse, or motion blur).
-- In the final part of the fracture pass, 2–4 irregular, volumetric grey stone chips form at exposed faces of each selected block. They separate without spinning, drift slightly upward/outward, and fade away by 3.00 seconds.
-- After the first 3 seconds, only the normal Time Erase void and native skybox remain for the rest of the ability.
-- The effect is client-side and local to the player using King Crimson. It does not alter collision, mobs, block states, the stand model, or ability logic.
-- No additional sound effects are added. The existing ending sound is unchanged.
+- The original Roundabout six-face cosmic skybox remains the only world background during Time Erase, including its existing fade in and fade out.
+- Ordinary world chunks remain hidden for the ability duration.
+- No world-block capture or re-rendering is performed.
+- No ground cracks, cracked blocks, block shards, floating debris, or rock meshes are spawned or rendered.
+- The existing screen-space neon transition is retained unchanged.
+- The existing red future-position projections and their smoothing/residue remain enabled.
+- The short vertical camera shake remains at its existing timing.
+- No King Crimson aura is added.
+- Time Erase remains local/client-side for the visual effects; world blocks, collision, entities, and server state are not modified.
 
-The effect uses a bounded sample of up to 4,200 exposed blocks to keep rendering cost bounded. It reads client-side block states only; it does not write block states or send world-modification packets. The scan is limited to a vertical band from 18 blocks below to 14 blocks above the player.
+## Audio and ability behavior
 
-## Audio
-
-The build replaces only the Time Erase activation sound with the user's recording, transcoded to Ogg Vorbis for Minecraft 1.20.1. The original Time Erase ending sound is unchanged.
+- Keeps the existing custom Time Erase activation recording in Minecraft-compatible Ogg Vorbis.
+- Keeps the original Time Erase ending sound.
+- Keeps the existing Diavolo theme timing and stop behavior.
+- Keeps the local Time Erase sound isolation: ordinary world sounds are muted while the allowed activation/end, theme, and local King Crimson/player hit sounds remain audible.
+- Keeps the 28-second Time Erase duration and 30-second cooldown settings from the base build.
 
 ## Build and install
 

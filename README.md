@@ -8,8 +8,10 @@ Personal modified Roundabout build for Minecraft Java 1.20.1 / Fabric. Based on 
 - Ordinary world blocks remain visible through 1.75 seconds.
 - At 1.75 seconds, their textures and faces receive a 0.10-second brightness lift. They become noticeably whiter, but are not covered by a solid-white flash.
 - At that exact same 1.75-second moment, large, sharp 3D stone plates appear in a 30-block circular radius.
+- The plate draw runs in the late internal LevelRenderer pass with the camera transform active, after normal terrain has been drawn.
+- Each slab samples its own local terrain height so slopes do not bury the whole field.
 - The plates are broad, irregular slabs rather than small square tiles, with thick bevelled sides and distinct shallow branching fractures. They sit close together without stacking or intersecting.
-- Plate tops remain nearly level, about 1–2 cm above the common surface plane. Hovering is barely perceptible; there is no strong rotation or launch animation.
+- Plate tops remain almost level relative to the terrain beneath each plate, about 1–2 cm above the local surface. Hovering is barely perceptible; there is no strong rotation or launch animation.
 - After the 0.10-second brightness pulse, the gaps between plates reveal the native cosmic skybox.
 - The slab field fades away from 3.90 to 4.00 seconds, leaving only the native cosmic skybox at 4.00 seconds.
 - The existing subtle camera shake still begins at 2.30 seconds; normal world rendering returns immediately when Time Erase ends.

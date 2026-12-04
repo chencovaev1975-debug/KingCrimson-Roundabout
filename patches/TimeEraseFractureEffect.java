@@ -614,15 +614,7 @@ public final class TimeEraseFractureEffect {
     private static void createSurfacePlates(ClientLevel level, LocalPlayer player) {
         SURFACE_PLATES.clear();
         if (level == null || player == null) return;
-        BlockPos support = BlockPos.containing(player.getX(), player.getY() - 0.05D, player.getZ());
-        BlockState supportState = level.getBlockState(support);
-        int baseY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                (int) Math.floor(centerX), (int) Math.floor(centerZ));
-        if (!supportState.isAir() && supportState.isSolidRender(level, support)) {
-            baseY = support.getY() + 1;
-        }
-        if (baseY <= level.getMinBuildHeight()) return;
-
+        int fallbackY = Mth.floor(centerY);
         long seed = ((long) Math.floor(centerX) * 0x9E3779B97F4A7C15L)
                 ^ ((long) Math.floor(centerZ) * 0xC2B2AE3D27D4EB4FL)
                 ^ 0x4B435F5355524641L;
@@ -644,8 +636,16 @@ public final class TimeEraseFractureEffect {
                 cx /= polygon.length; cz /= polygon.length;
                 if (Math.sqrt(cx*cx + cz*cz) > RADIUS - SURFACE_PLATE_CELL_SIZE * 0.92D) continue;
                 int sx=(int)Math.floor(centerX+cx), sz=(int)Math.floor(centerZ+cz);
-                if (level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,sx,sz)
-                        <= level.getMinBuildHeight()) continue;
+                int cellBaseY = level.getHeight(
+                        Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, sx, sz);
+                if (cellBaseY <= level.getMinBuildHeight()) {
+                    BlockPos localSupport = BlockPos.containing(
+                            sx + 0.5D, centerY - 0.05D, sz + 0.5D);
+                    BlockState localSupportState = level.getBlockState(localSupport);
+                    cellBaseY = !localSupportState.isAir()
+                            && localSupportState.isSolidRender(level, localSupport)
+                            ? localSupport.getY() + 1 : fallbackY;
+                }
 
                 long cellSeed=seed ^ ((long)gx*0x165667B19E3779F9L)
                         ^ ((long)gz*0x85EBCA77C2B2AE63L);
@@ -657,7 +657,7 @@ public final class TimeEraseFractureEffect {
                 }
                 float topOffset=0.014F+random.nextFloat()*0.002F;
                 float thickness=0.18F+random.nextFloat()*0.12F;
-                SURFACE_PLATES.add(createSurfacePlate((float)(centerX+cx),baseY+topOffset,
+                SURFACE_PLATES.add(createSurfacePlate((float)(centerX+cx),cellBaseY+topOffset,
                         (float)(centerZ+cz),inset,cx,cz,thickness,random));
             }
         }
@@ -708,9 +708,14 @@ public final class TimeEraseFractureEffect {
         vertices[centre]=new float[] {0.0F,(random.nextFloat()-0.5F)*0.004F,0.0F};
         int[][] faces=new int[sides*3][3];
         int n=0;
+        // Put all top fan triangles first; the renderer maps these as a continuous stone surface.
         for(int i=0;i<sides;i++) {
             int next=(i+1)%sides;
-            faces[n++]=new int[] {centre,next,i}; // upper-facing top fan
+            faces[n++]=new int[] {centre,next,i};
+        }
+        // Then build the two beveled side triangles for each outer edge.
+        for(int i=0;i<sides;i++) {
+            int next=(i+1)%sides;
             faces[n++]=new int[] {i,next,sides+next};
             faces[n++]=new int[] {i,sides+next,sides+i};
         }
@@ -760,7 +765,7 @@ public final class TimeEraseFractureEffect {
         float maxDist=(RADIUS+2.0F)*(RADIUS+2.0F);
         for(SurfacePlate plate:SURFACE_PLATES) {
             double dx=plate.x-camera.x, dy=plate.y-camera.y, dz=plate.z-camera.z;
-            if(dx*dx+dy*dy+dz*dz>maxDist || !isInView(plate.x,plate.y,plate.z,camera)) continue;
+            if(dx*dx+dy*dy+dz*dz>maxDist) continue;
             float hover=(float)Math.sin(time*0.045F+plate.phase)*plate.hover;
             pose.pushPose();
             try {

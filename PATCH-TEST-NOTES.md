@@ -1,27 +1,30 @@
-# Time Erase visible fractured-surface fix — verification notes
+# Time Erase individually generated 3D debris — verification notes
 
 ## Implemented timeline
 
 - Ticks 0–34 (0.00–1.75 s): ordinary world blocks remain visible.
-- Ticks 35–36 (1.75–1.85 s): block shader brightness is lifted to 1.85x, preserving surface textures and face detail; no white overlay is used.
-- Tick 35 (1.75 s): the large fractured slab field appears in the same frame as the brightness lift.
-- Tick 37 (1.85 s): ordinary chunk layers are suppressed, so the gaps between slabs reveal the native cosmic skybox.
-- Ticks 78–79 (3.90–4.00 s): slab field fades away.
+- Tick 35 (1.75 s): individually generated 3D fragments appear in the late internal LevelRenderer camera pass, at the same moment as the block-brightening pulse.
+- Ticks 35–36 (1.75–1.85 s): 0.10-second texture-preserving brightness lift at 1.85x.
+- Tick 37 (1.85 s): normal chunk layers are suppressed, opening the cosmic gaps between fragments.
+- Ticks 78–79 (3.90–4.00 s): debris fades away.
 - Tick 80 (4.00 s): only the native cosmic skybox remains.
-- Camera shake timing remains unchanged at 2.30 seconds.
+- Camera shake remains at 2.30 seconds; existing sound and transition hooks are not changed.
 
-## Rendering correction
+## Geometry
 
-The previous implementation injected slab drawing at the HEAD of `renderSky`. That happens before vanilla sky drawing and later world passes. This update moves slab drawing to the TAIL of `renderLevel`, after sky, chunks, entities and particles have completed, so the renderer cannot cover the plates afterward.
+- Uses the unique low-poly `createRockMesh` generator for each fragment, not the flat grid-plate mesh.
+- Every fragment owns its own vertices/faces, bevels/chips, optional crater damage, source surface block texture and transform.
+- Independent yaw is random across 360 degrees. Pitch and roll independently receive positive/negative tilts, including some stronger 27–39 degree inclines.
+- Size tiers: 22 large, 26 medium and 52 small fragments across the 30-block radius.
+- A spacing check prevents fragments from intersecting; each centre is height-sampled from the terrain below it.
+- Weak hover remains under 2 cm. There is no strong spinning or launch animation.
 
-## Geometry correction
+## Rendering
 
-- Plate cell size increased from 2.45 to 4.35 blocks.
-- Each slab has an irregular 8-vertex boundary, a thick 0.18–0.30-block bevelled body, and individual shallow fractures.
-- Top surfaces remain within about 2 cm of the common ground plane; slabs do not stack, rotate, or launch.
-
-The effect is client-side only. It does not alter block states, collision, entities, or server world data.
+- Uses the late internal LevelRenderer pass while the camera-transformed PoseStack is active.
+- Mesh faces are emitted as degenerate quads because `entityTranslucent` expects QUADS; each face is still a genuine 3D triangle.
+- The actual block particle texture is sampled per fragment from the solid block at its anchor.
 
 ## Verification status
 
-GitHub Actions must compile the updated source against the pinned Fabric 1.20.1 / Roundabout 3.7.3 checkout. A real in-game test is still required to confirm the final appearance.
+GitHub Actions must compile the updated patch and Fabric JAR. A real Minecraft in-game test is still required to confirm appearance and tune the geometry if needed.

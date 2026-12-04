@@ -7,9 +7,11 @@ Personal modified Roundabout build for Minecraft Java 1.20.1 / Fabric. Based on 
 - Roundabout's native six-face cosmic skybox remains the only world background during Time Erase, including the existing fade in and fade out.
 - Ordinary world blocks remain visible through 1.75 seconds.
 - At 1.75 seconds, their textures and faces receive a 0.10-second brightness lift. They become noticeably whiter, but are not covered by a solid-white flash.
-- At that exact same 1.75-second moment, large, sharp 3D stone plates appear in a 30-block circular radius.
-- The plates are broad, irregular slabs rather than small square tiles, with thick bevelled sides and distinct shallow branching fractures. They sit close together without stacking or intersecting.
-- Plate tops remain nearly level, about 1–2 cm above the common surface plane. Hovering is barely perceptible; there is no strong rotation or launch animation.
+- At that exact same 1.75-second moment, the surface breaks into individually generated volumetric 3D rock fragments across a 30-block radius.
+- Every fragment gets its own low-poly mesh: independently randomized 5–7-sided rings, chipped vertices, top and bottom caps, irregular faces, and optional real concave impact dents/branching cracks. No PNG cards, decals, or shared repeated mesh.
+- Every piece has a separate random yaw, pitch and roll. Some lean down into the ground, some lift one edge upward, and others lie on a diagonal; the orientations are static, not a spinning animation.
+- Fragments vary by size and silhouette: broad slabs, long angular shards, chunky pieces and a smaller number of upright splinters.
+- Each piece takes its atlas particle texture from the actual solid surface block at its own location, rather than using one hard-coded stone image for every fragment.
 - After the 0.10-second brightness pulse, the gaps between plates reveal the native cosmic skybox.
 - The slab field fades away from 3.90 to 4.00 seconds, leaving only the native cosmic skybox at 4.00 seconds.
 - The existing subtle camera shake still begins at 2.30 seconds; normal world rendering returns immediately when Time Erase ends.

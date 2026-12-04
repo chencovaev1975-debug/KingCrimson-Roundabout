@@ -219,21 +219,13 @@ replace_once(
     "advance local Time Erase fracture timer"
 )
 
-# Wire the fracture renderer into the same sky-return pass as the existing client
-# terrain fragments. It renders after the native skybox and before the hidden terrain.
+# Import the fracture renderer for the final LevelRenderer pass.
 if "import net.hydra.jojomod.client.TimeEraseFractureEffect;" not in renderer.read_text(encoding="utf-8"):
     source = renderer.read_text(encoding="utf-8")
     marker = "import net.hydra.jojomod.client.ClientUtil;"
     if source.count(marker) != 1:
         raise SystemExit("import TimeEraseFractureEffect: expected one ClientUtil import")
-    renderer.write_text(source.replace(marker, marker + "\nimport net.hydra.jojomod.client.TimeEraseFractureEffect;", 1), encoding="utf-8")
-
-replace_once(
-    renderer,
-    "        buffer.endBatch();",
-    "        TimeEraseFractureEffect.render($$0, buffer, $$3, $$2);\n\n        buffer.endBatch();",
-    "render local Time Erase block fractures and stone chips"
-)
+    renderer.write_text(source.replace(marker, marker + "\\nimport net.hydra.jojomod.client.TimeEraseFractureEffect;", 1), encoding="utf-8")
 
 # Apply a strictly vertical, temporary pose offset at renderLevel HEAD and undo it
 # at TAIL. No camera yaw/pitch/FOV or player position is modified.
@@ -254,10 +246,12 @@ replace_once(
 
     }""",
     """        RenderCallbackRegistry.roundabout$LEVEL_RENDER_FINISH(partialTick);
+        TimeEraseFractureEffect.render($$0, this.renderBuffers.bufferSource(), $$4, partialTick);
         TimeEraseFractureEffect.removeCameraShake($$0);
 
     }""",
-    "restore render pose after Time Erase camera shake"
+    "render visible ground plates after the world pass and restore render pose"
+)
 )
 
 

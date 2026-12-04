@@ -5,12 +5,12 @@ Personal modified Roundabout build for Minecraft Java 1.20.1 / Fabric. Based on 
 ## Time Erase visuals
 
 - Roundabout's native six-face cosmic skybox remains the only world background during Time Erase, including the existing fade in and fade out.
-- Ordinary world blocks remain visible through the opening 1.95 seconds.
-- At 1.95 seconds, normal world blocks receive an extremely sharp white overexposure flash lasting 0.10 seconds.
-- At 2.05 seconds, normal chunks are hidden and replaced by large, angular, low-profile 3D stone plates in a 30-block circular radius.
-- The plates are separate neighboring polygons with irregular sharp edges, beveled sides, and individual shallow 3D fractures. They are packed close together but never stacked or intersecting.
-- Plate tops remain almost level: small facet differences and weak hovering stay within roughly 2 cm. There is no strong rotation or launch animation.
-- Narrow gaps between the slabs reveal the native cosmic skybox.
+- Ordinary world blocks remain visible through 1.75 seconds.
+- At 1.75 seconds, their textures and faces receive a 0.10-second brightness lift. They become noticeably whiter, but are not covered by a solid-white flash.
+- At that exact same 1.75-second moment, large, sharp 3D stone plates appear in a 30-block circular radius.
+- The plates are broad, irregular slabs rather than small square tiles, with thick bevelled sides and distinct shallow branching fractures. They sit close together without stacking or intersecting.
+- Plate tops remain nearly level, about 1–2 cm above the common surface plane. Hovering is barely perceptible; there is no strong rotation or launch animation.
+- After the 0.10-second brightness pulse, the gaps between plates reveal the native cosmic skybox.
 - The slab field fades away from 3.90 to 4.00 seconds, leaving only the native cosmic skybox at 4.00 seconds.
 - The existing subtle camera shake still begins at 2.30 seconds; normal world rendering returns immediately when Time Erase ends.
 - The geometry is client-side only: no block states, collision, entities, or server world state are modified.

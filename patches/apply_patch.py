@@ -225,7 +225,7 @@ if "import net.hydra.jojomod.client.TimeEraseFractureEffect;" not in renderer.re
     marker = "import net.hydra.jojomod.client.ClientUtil;"
     if source.count(marker) != 1:
         raise SystemExit("import TimeEraseFractureEffect: expected one ClientUtil import")
-    renderer.write_text(source.replace(marker, marker + "\\nimport net.hydra.jojomod.client.TimeEraseFractureEffect;", 1), encoding="utf-8")
+    renderer.write_text(source.replace(marker, marker + "\nimport net.hydra.jojomod.client.TimeEraseFractureEffect;", 1), encoding="utf-8")
 
 # Apply a strictly vertical, temporary pose offset at renderLevel HEAD and undo it
 # at TAIL. No camera yaw/pitch/FOV or player position is modified.

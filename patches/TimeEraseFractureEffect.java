@@ -74,6 +74,8 @@ public final class TimeEraseFractureEffect {
     private static final int CRACK_GROW_TICKS = 14;
     private static final int CRACK_MESHES_PER_TICK = 260;
     private static final int SHATTER_TICK = 46;
+    // Smoothly darken the world to the cosmic void over 0.7 seconds.
+    private static final int WORLD_FADE_TICKS = 14;
     private static final int CAMERA_SHAKE_END_TICK = 64;
     private static final int CUSTOM_THEME_TICK = 84;
     private static final int ROCK_LIFETIME_TICKS = 50;
@@ -272,9 +274,33 @@ public final class TimeEraseFractureEffect {
         }
     }
 
-    /** Hide normal chunks only when the shake/void transition begins. */
+    /**
+     * Smoothly darken chunk geometry toward the black cosmic void after the
+     * shake begins. The frame partial tick keeps the fade smooth above 20 FPS.
+     */
+    public static float getWorldBlockFadeBrightness() {
+        if (!effectActive) return 1.0F;
+
+        float time = elapsedTicks + Minecraft.getInstance().getFrameTime();
+        if (time <= SHATTER_TICK) return 1.0F;
+
+        float progress = Math.max(0.0F, Math.min(1.0F,
+                (time - SHATTER_TICK) / (float) WORLD_FADE_TICKS));
+        float eased = progress * progress * (3.0F - 2.0F * progress);
+        return 1.0F - eased;
+    }
+
+    /** Stop drawing chunk geometry only after the fade has reached black. */
     public static boolean shouldHideWorldBlocks() {
-        return effectActive && elapsedTicks >= SHATTER_TICK;
+        if (!effectActive) return false;
+        float time = elapsedTicks + Minecraft.getInstance().getFrameTime();
+        return time >= SHATTER_TICK + WORLD_FADE_TICKS;
+    }
+
+    /** Used by the chunk-render RETURN hook to restore the normal shader tint. */
+    public static boolean isWorldBlockFadeActive() {
+        return effectActive
+                && elapsedTicks + Minecraft.getInstance().getFrameTime() > SHATTER_TICK;
     }
 
     public static boolean isWorldAudioMuted() {
@@ -2286,7 +2312,7 @@ public final class TimeEraseFractureEffect {
         float progress = (t - SHATTER_TICK)
                 / (float) (CAMERA_SHAKE_END_TICK - SHATTER_TICK);
         float envelope = (float) Math.pow(1.0F - progress, 1.35D);
-        return (float) Math.sin((t - SHATTER_TICK) * 2.15F) * 0.07F * envelope;
+        return (float) Math.sin((t - SHATTER_TICK) * 2.15F) * 0.025F * envelope;
     }
 
     private static boolean isInView(double x, double y, double z, View view) {

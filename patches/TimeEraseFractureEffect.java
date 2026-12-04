@@ -74,8 +74,8 @@ public final class TimeEraseFractureEffect {
     private static final int CRACK_GROW_TICKS = 14;
     private static final int CRACK_MESHES_PER_TICK = 260;
     private static final int SHATTER_TICK = 46;
-    // Smoothly darken the world to the cosmic void over 0.7 seconds.
-    private static final int WORLD_FADE_TICKS = 14;
+    // Quickly fade the world into the cosmic void over 0.15 seconds.
+    private static final int WORLD_FADE_TICKS = 3;
     private static final int CAMERA_SHAKE_END_TICK = 64;
     private static final int CUSTOM_THEME_TICK = 84;
     private static final int ROCK_LIFETIME_TICKS = 50;

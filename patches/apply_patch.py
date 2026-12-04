@@ -42,10 +42,25 @@ replace_once(
         }
         if (TimeEraseFractureEffect.shouldHideWorldBlocks()) {
             ci.cancel();
+            return;
+        }
+        float worldFadeBrightness = TimeEraseFractureEffect.getWorldBlockFadeBrightness();
+        if (worldFadeBrightness < 0.9999F) {
+            RenderSystem.setShaderColor(
+                    worldFadeBrightness, worldFadeBrightness, worldFadeBrightness, 1.0F);
         }
     }""",
     "hide normal world chunks during Time Erase"
 )
+
+# Restore the chunk shader tint after every normally completed layer.
+renderer_source = renderer.read_text(encoding="utf-8")
+if "roundabout$restoreTimeEraseWorldFade" not in renderer_source:
+    close = renderer_source.rfind("}")
+    if close < 0:
+        raise SystemExit("world fade reset hook: class closing brace not found")
+    renderer.write_text(renderer_source[:close] + "\n    @Inject(method = \"renderChunkLayer\", at = @At(\"RETURN\"), require = 1)\n    private void roundabout$restoreTimeEraseWorldFade(RenderType renderType, PoseStack matrices,\n                                                       double cameraX, double cameraY, double cameraZ,\n                                                       Matrix4f positionMatrix, CallbackInfo ci) {\n        if (TimeEraseFractureEffect.isWorldBlockFadeActive()) {\n            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);\n        }\n    }\n\n" + renderer_source[close:], encoding="utf-8")
+
 
 # Never render Roundabout's native red projection for StandEntity models during Time Erase.
 # The matching future-image layer also excludes StandEntity, preventing a red duplicate

@@ -252,7 +252,6 @@ replace_once(
     }""",
     "render visible ground plates after the world pass and restore render pose"
 )
-)
 
 
 # Add the user's second, client-local Time Erase theme as a separate sound.

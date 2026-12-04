@@ -1,27 +1,17 @@
-# Time Erase visible fractured-surface fix — verification notes
+# Time Erase fractured-surface update — verification notes
 
 ## Implemented timeline
 
-- Ticks 0–34 (0.00–1.75 s): ordinary world blocks remain visible.
-- Ticks 35–36 (1.75–1.85 s): block shader brightness is lifted to 1.85x, preserving surface textures and face detail; no white overlay is used.
-- Tick 35 (1.75 s): the large fractured slab field appears in the same frame as the brightness lift.
-- Tick 37 (1.85 s): ordinary chunk layers are suppressed, so the gaps between slabs reveal the native cosmic skybox.
-- Ticks 78–79 (3.90–4.00 s): slab field fades away.
+- Ticks 0–38 (0.00–1.95 s): ordinary world blocks remain visible.
+- Ticks 39–40 (1.95–2.05 s): normal world chunks receive an overbright white flash.
+- Tick 41 (2.05 s): normal chunk rendering is suppressed and the custom 30-block surface field appears.
+- Ticks 41–77: broad, irregular, low-profile stone plates remain visible over the native cosmic skybox.
+- Ticks 78–79 (3.90–4.00 s): the plate field fades out.
 - Tick 80 (4.00 s): only the native cosmic skybox remains.
-- Camera shake timing remains unchanged at 2.30 seconds.
+- Camera shake timing remains unchanged and still starts at tick 46 (2.30 s).
 
-## Rendering correction
-
-The previous implementation injected slab drawing at the HEAD of `renderSky`. That happens before vanilla sky drawing and later world passes. This update moves slab drawing to the TAIL of `renderLevel`, after sky, chunks, entities and particles have completed, so the renderer cannot cover the plates afterward.
-
-## Geometry correction
-
-- Plate cell size increased from 2.45 to 4.35 blocks.
-- Each slab has an irregular 8-vertex boundary, a thick 0.18–0.30-block bevelled body, and individual shallow fractures.
-- Top surfaces remain within about 2 cm of the common ground plane; slabs do not stack, rotate, or launch.
-
-The effect is client-side only. It does not alter block states, collision, entities, or server world data.
+The field uses deterministic shared polygon edges, then insets each plate so neighboring slabs remain separate. Their tops share a common plane with no more than roughly 2 cm of visible relief/hover. Geometry is client-side; no blocks, collision, or server entities are modified.
 
 ## Verification status
 
-GitHub Actions must compile the updated source against the pinned Fabric 1.20.1 / Roundabout 3.7.3 checkout. A real in-game test is still required to confirm the final appearance.
+GitHub Actions will compile this source against the pinned Fabric 1.20.1 / Roundabout 3.7.3 checkout. An in-game visual test is still required to confirm appearance and tune the mesh if needed.

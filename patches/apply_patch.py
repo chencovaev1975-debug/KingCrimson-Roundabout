@@ -40,7 +40,7 @@ replace_once(
     """        if (ClientUtil.isUnderRTZ() && ClientUtil.rtzTicks >= 4 && ClientUtil.rtzTicks < ClientUtil.RTZ_DURATION - 4) {
             ci.cancel();
         }
-        if (ClientUtil.isUsingTimeErase) {
+        if (TimeEraseFractureEffect.shouldHideWorldBlocks()) {
             ci.cancel();
         }
     }""",

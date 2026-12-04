@@ -45,7 +45,7 @@ replace_once(
             return;
         }
         float worldFadeBrightness = TimeEraseFractureEffect.getWorldBlockFadeBrightness();
-        if (worldFadeBrightness < 0.9999F) {
+        if (Math.abs(worldFadeBrightness - 1.0F) > 0.0001F) {
             RenderSystem.setShaderColor(
                     worldFadeBrightness, worldFadeBrightness, worldFadeBrightness, 1.0F);
         }

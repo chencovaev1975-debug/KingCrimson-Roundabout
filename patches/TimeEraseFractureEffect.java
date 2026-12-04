@@ -74,8 +74,16 @@ public final class TimeEraseFractureEffect {
     private static final int CRACK_GROW_TICKS = 14;
     private static final int CRACK_MESHES_PER_TICK = 260;
     private static final int SHATTER_TICK = 46;
-    // Quickly fade the world into the cosmic void over 0.15 seconds.
-    private static final int WORLD_FADE_TICKS = 3;
+    // White block overexposure: ticks 39–40 = 1.95–2.05 seconds.
+    private static final int WORLD_FLASH_START_TICK = 39;
+    private static final int WORLD_FLASH_END_TICK = 41;
+    private static final float WORLD_FLASH_MULTIPLIER = 8.0F;
+    // The fractured surface replaces normal chunks after the flash and fades at 4.00 s.
+    private static final int SURFACE_PLATE_REVEAL_TICK = 41;
+    private static final int SURFACE_PLATE_FADE_START_TICK = 78;
+    private static final int SURFACE_PLATE_END_TICK = 80;
+    private static final float SURFACE_PLATE_CELL_SIZE = 2.45F;
+    private static final float SURFACE_PLATE_INSET = 0.965F;
     private static final int CAMERA_SHAKE_END_TICK = 64;
     private static final int CUSTOM_THEME_TICK = 84;
     private static final int ROCK_LIFETIME_TICKS = 50;
@@ -113,6 +121,7 @@ public final class TimeEraseFractureEffect {
     private static final List<GroundCrack> GROUND_CRACKS = new ArrayList<>(1200);
     private static final List<Rock> ROCKS =
             new ArrayList<>(BIG_ROCK_COUNT + MEDIUM_ROCK_COUNT + SMALL_ROCK_COUNT);
+    private static final List<SurfacePlate> SURFACE_PLATES = new ArrayList<>(560);
     // Generated meshes are immutable after creation and reused by seed.
     private static final Map<Long, RockMesh> ROCK_MESH_CACHE = new HashMap<>(128);
     private static final Map<Integer, PredictionSmoother> FUTURE_PREDICTIONS = new HashMap<>(64);
@@ -167,6 +176,7 @@ public final class TimeEraseFractureEffect {
                 GROUND_ANCHORS.clear();
                 ROCKS.clear();
                 GROUND_CRACKS.clear();
+                SURFACE_PLATES.clear();
                 WORLD_CRACK_SEGMENTS.clear();
                 crackNetworkCreated = false;
                 groundCracksCreated = false;
@@ -194,6 +204,7 @@ public final class TimeEraseFractureEffect {
         GROUND_ANCHORS.clear();
         ROCKS.clear();
         GROUND_CRACKS.clear();
+        SURFACE_PLATES.clear();
         WORLD_CRACK_SEGMENTS.clear();
         crackNetworkCreated = false;
         groundCrackBuildIndex = 0;
@@ -205,6 +216,7 @@ public final class TimeEraseFractureEffect {
         elapsedTicks = 0;
         effectStartNanos = System.nanoTime();
         effectActive = true;
+        createSurfacePlates(level, player);
         customThemePlayed = false;
         rocksCreated = false;
         groundCracksCreated = false;
@@ -225,6 +237,7 @@ public final class TimeEraseFractureEffect {
         GROUND_ANCHORS.clear();
         ROCKS.clear();
         GROUND_CRACKS.clear();
+        SURFACE_PLATES.clear();
         WORLD_CRACK_SEGMENTS.clear();
         crackNetworkCreated = false;
         groundCrackBuildIndex = 0;
@@ -278,29 +291,26 @@ public final class TimeEraseFractureEffect {
      * Smoothly darken chunk geometry toward the black cosmic void after the
      * shake begins. The frame partial tick keeps the fade smooth above 20 FPS.
      */
+    /** Shader multiplier for the brief white overexposure of ordinary world blocks. */
     public static float getWorldBlockFadeBrightness() {
         if (!effectActive || !ClientUtil.isUsingTimeErase) return 1.0F;
-
         float time = elapsedTicks + Minecraft.getInstance().getFrameTime();
-        if (time <= SHATTER_TICK) return 1.0F;
-
-        float progress = Math.max(0.0F, Math.min(1.0F,
-                (time - SHATTER_TICK) / (float) WORLD_FADE_TICKS));
-        float eased = progress * progress * (3.0F - 2.0F * progress);
-        return 1.0F - eased;
+        return time >= WORLD_FLASH_START_TICK && time < WORLD_FLASH_END_TICK
+                ? WORLD_FLASH_MULTIPLIER : 1.0F;
     }
 
-    /** Stop drawing chunk geometry only after the fade has reached black. */
+    /** Hide the normal chunk terrain after the white flash, when the plates take over. */
     public static boolean shouldHideWorldBlocks() {
         if (!effectActive || !ClientUtil.isUsingTimeErase) return false;
-        float time = elapsedTicks + Minecraft.getInstance().getFrameTime();
-        return time >= SHATTER_TICK + WORLD_FADE_TICKS;
+        return elapsedTicks + Minecraft.getInstance().getFrameTime()
+                >= SURFACE_PLATE_REVEAL_TICK;
     }
 
-    /** Used by the chunk-render RETURN hook to restore the normal shader tint. */
+    /** Reset the chunk shader tint at the end of each flash frame. */
     public static boolean isWorldBlockFadeActive() {
-        return effectActive && ClientUtil.isUsingTimeErase
-                && elapsedTicks + Minecraft.getInstance().getFrameTime() > SHATTER_TICK;
+        if (!effectActive) return false;
+        float time = elapsedTicks + Minecraft.getInstance().getFrameTime();
+        return time >= WORLD_FLASH_START_TICK && time < WORLD_FLASH_END_TICK;
     }
 
     public static boolean isWorldAudioMuted() {
@@ -585,11 +595,228 @@ public final class TimeEraseFractureEffect {
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource buffer,
                               Camera camera, float partialTick) {
         if (!effectActive || !ClientUtil.isUsingTimeErase || !ClientUtil.renderTimeErase()) return;
+        float time = elapsedTicks + partialTick;
+        if (time < SURFACE_PLATE_REVEAL_TICK || time >= SURFACE_PLATE_END_TICK
+                || SURFACE_PLATES.isEmpty()) return;
+        float alpha = time < SURFACE_PLATE_FADE_START_TICK ? 1.0F
+                : Math.max(0.0F, Math.min(1.0F,
+                    (SURFACE_PLATE_END_TICK - time)
+                        / (float) (SURFACE_PLATE_END_TICK - SURFACE_PLATE_FADE_START_TICK)));
+        renderSurfacePlates(poseStack, buffer, new View(camera), time, alpha);
+    }
 
-        // Clean cosmic-only mode: no captured blocks, 3D ground cracks,
-        // block shards, floating debris or rock meshes are drawn here.
-        // Screen transition, future projections, audio behavior and the
-        // native Time Erase skybox remain active through their existing hooks.
+    /**
+     * Build a deterministic 30-block disc of low-profile fractured stone plates.
+     * Cells share their jittered grid edges, then are inset toward their own
+     * centres. This prevents overlap/stacking and leaves cosmic gaps between plates.
+     */
+    private static void createSurfacePlates(ClientLevel level, LocalPlayer player) {
+        SURFACE_PLATES.clear();
+        if (level == null || player == null) return;
+        BlockPos support = BlockPos.containing(player.getX(), player.getY() - 0.05D, player.getZ());
+        BlockState supportState = level.getBlockState(support);
+        int baseY = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                (int) Math.floor(centerX), (int) Math.floor(centerZ));
+        if (!supportState.isAir() && supportState.isSolidRender(level, support)) {
+            baseY = support.getY() + 1;
+        }
+        if (baseY <= level.getMinBuildHeight()) return;
+
+        long seed = ((long) Math.floor(centerX) * 0x9E3779B97F4A7C15L)
+                ^ ((long) Math.floor(centerZ) * 0xC2B2AE3D27D4EB4FL)
+                ^ 0x4B435F5355524641L;
+        int range = (int) Math.ceil(RADIUS / SURFACE_PLATE_CELL_SIZE) + 2;
+        for (int gx = -range; gx < range; gx++) {
+            for (int gz = -range; gz < range; gz++) {
+                float[] a = surfaceGridVertex(gx, gz, seed);
+                float[] b = surfaceGridVertex(gx + 1, gz, seed);
+                float[] c = surfaceGridVertex(gx + 1, gz + 1, seed);
+                float[] d = surfaceGridVertex(gx, gz + 1, seed);
+                float[][] polygon = {
+                    a, surfaceGridEdgeMidpoint(gx,gz,gx+1,gz,seed), b,
+                    surfaceGridEdgeMidpoint(gx+1,gz,gx+1,gz+1,seed), c,
+                    surfaceGridEdgeMidpoint(gx+1,gz+1,gx,gz+1,seed), d,
+                    surfaceGridEdgeMidpoint(gx,gz+1,gx,gz,seed)
+                };
+                float cx=0.0F, cz=0.0F;
+                for (float[] p : polygon) { cx += p[0]; cz += p[1]; }
+                cx /= polygon.length; cz /= polygon.length;
+                if (Math.sqrt(cx*cx + cz*cz) > RADIUS - SURFACE_PLATE_CELL_SIZE * 0.92D) continue;
+                int sx=(int)Math.floor(centerX+cx), sz=(int)Math.floor(centerZ+cz);
+                if (level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,sx,sz)
+                        <= level.getMinBuildHeight()) continue;
+
+                long cellSeed=seed ^ ((long)gx*0x165667B19E3779F9L)
+                        ^ ((long)gz*0x85EBCA77C2B2AE63L);
+                Random random=new Random(mixCrackSeed(cellSeed));
+                float[][] inset=new float[polygon.length][2];
+                for(int i=0;i<polygon.length;i++) {
+                    inset[i][0]=cx+(polygon[i][0]-cx)*SURFACE_PLATE_INSET;
+                    inset[i][1]=cz+(polygon[i][1]-cz)*SURFACE_PLATE_INSET;
+                }
+                float topOffset=0.004F+random.nextFloat()*0.004F;
+                float thickness=0.085F+random.nextFloat()*0.045F;
+                SURFACE_PLATES.add(createSurfacePlate((float)(centerX+cx),baseY+topOffset,
+                        (float)(centerZ+cz),inset,cx,cz,thickness,random));
+            }
+        }
+    }
+
+    private static float[] surfaceGridVertex(int gx,int gz,long seed) {
+        Random random=new Random(mixCrackSeed(seed
+                ^ ((long)gx*0x9E3779B97F4A7C15L)
+                ^ ((long)gz*0xC2B2AE3D27D4EB4FL)));
+        float jitter=SURFACE_PLATE_CELL_SIZE*0.22F;
+        return new float[] {
+            gx*SURFACE_PLATE_CELL_SIZE+(random.nextFloat()-0.5F)*jitter,
+            gz*SURFACE_PLATE_CELL_SIZE+(random.nextFloat()-0.5F)*jitter
+        };
+    }
+
+    private static float[] surfaceGridEdgeMidpoint(int ax,int az,int bx,int bz,long seed) {
+        if(ax>bx || (ax==bx && az>bz)) {
+            int tx=ax,tz=az; ax=bx; az=bz; bx=tx; bz=tz;
+        }
+        float[] a=surfaceGridVertex(ax,az,seed), b=surfaceGridVertex(bx,bz,seed);
+        float dx=b[0]-a[0], dz=b[1]-a[1];
+        float len=(float)Math.sqrt(dx*dx+dz*dz);
+        float nx=len>1.0E-5F?-dz/len:0.0F, nz=len>1.0E-5F?dx/len:0.0F;
+        long edgeSeed=seed ^ ((long)ax*0x9E3779B97F4A7C15L)
+                ^ ((long)az*0xC2B2AE3D27D4EB4FL)
+                ^ ((long)bx*0x165667B19E3779F9L)
+                ^ ((long)bz*0x85EBCA77C2B2AE63L);
+        Random random=new Random(mixCrackSeed(edgeSeed));
+        float offset=(random.nextFloat()-0.5F)*SURFACE_PLATE_CELL_SIZE*0.24F;
+        return new float[] {(a[0]+b[0])*0.5F+nx*offset,(a[1]+b[1])*0.5F+nz*offset};
+    }
+
+    private static SurfacePlate createSurfacePlate(float wx,float wy,float wz,float[][] polygon,
+                                                     float cx,float cz,float thickness,Random random) {
+        int sides=polygon.length;
+        float[][] vertices=new float[sides*2+1][3];
+        for(int i=0;i<sides;i++) {
+            float x=polygon[i][0]-cx, z=polygon[i][1]-cz;
+            // Small faceted height changes stay within about 1.5 cm of the shared plane.
+            vertices[i]=new float[] {x,(random.nextFloat()-0.5F)*0.012F,z};
+            float inset=0.955F+random.nextFloat()*0.015F;
+            vertices[sides+i]=new float[] {
+                x*inset,-thickness-random.nextFloat()*0.010F,z*inset
+            };
+        }
+        int centre=sides*2;
+        vertices[centre]=new float[] {0.0F,(random.nextFloat()-0.5F)*0.008F,0.0F};
+        int[][] faces=new int[sides*3][3];
+        int n=0;
+        for(int i=0;i<sides;i++) {
+            int next=(i+1)%sides;
+            faces[n++]=new int[] {centre,next,i}; // upper-facing top fan
+            faces[n++]=new int[] {i,next,sides+next};
+            faces[n++]=new int[] {i,sides+next,sides+i};
+        }
+        return new SurfacePlate(wx,wy,wz,random.nextFloat()*(float)(Math.PI*2.0D),
+                0.0008F+random.nextFloat()*0.0012F,
+                0.84F+random.nextFloat()*0.16F,vertices,faces,sides,
+                createSurfacePlateCracks(random));
+    }
+
+    /** A selection of plates have unique, shallow 3D fault lines across their upper face. */
+    private static RockCrack[] createSurfacePlateCracks(Random random) {
+        if(random.nextFloat()>0.52F) return new RockCrack[0];
+        List<RockCrack> cracks=new ArrayList<>(6);
+        int branches=1+random.nextInt(2);
+        for(int branch=0;branch<branches;branch++) {
+            float angle=random.nextFloat()*(float)(Math.PI*2.0D);
+            float dx=(float)Math.cos(angle), dz=(float)Math.sin(angle);
+            float px=-dz, pz=dx;
+            float sx=dx*(0.05F+random.nextFloat()*0.10F);
+            float sz=dz*(0.05F+random.nextFloat()*0.10F);
+            float ex=dx*SURFACE_PLATE_CELL_SIZE*(0.27F+random.nextFloat()*0.11F);
+            float ez=dz*SURFACE_PLATE_CELL_SIZE*(0.27F+random.nextFloat()*0.11F);
+            int steps=2+random.nextInt(3);
+            float oldX=sx, oldZ=sz;
+            for(int step=1;step<=steps;step++) {
+                float t=step/(float)steps;
+                float jitter=step==steps?0.0F:(random.nextFloat()-0.5F)*0.10F;
+                float x=sx+(ex-sx)*t+px*jitter;
+                float z=sz+(ez-sz)*t+pz*jitter;
+                cracks.add(new RockCrack(new float[]{oldX,0.006F,oldZ},
+                        new float[]{x,0.006F,z},0.0F,1.0F,0.0F,
+                        0.0038F+random.nextFloat()*0.0022F));
+                oldX=x; oldZ=z;
+            }
+        }
+        return cracks.toArray(new RockCrack[0]);
+    }
+
+    private static void renderSurfacePlates(PoseStack pose,MultiBufferSource.BufferSource buffer,
+                                            View camera,float time,float alpha) {
+        TextureAtlasSprite sprite=Minecraft.getInstance().getBlockRenderer()
+                .getBlockModelShaper().getBlockModel(Blocks.STONE.defaultBlockState()).getParticleIcon();
+        if(sprite==null) return;
+        int alphaByte=(int)(Math.max(0.0F,Math.min(1.0F,alpha))*255.0F);
+        if(alphaByte<=0) return;
+        VertexConsumer consumer=buffer.getBuffer(ROCK_RENDER_TYPE);
+        float maxDist=(RADIUS+2.0F)*(RADIUS+2.0F);
+        for(SurfacePlate plate:SURFACE_PLATES) {
+            double dx=plate.x-camera.x, dy=plate.y-camera.y, dz=plate.z-camera.z;
+            if(dx*dx+dy*dy+dz*dz>maxDist || !isInView(plate.x,plate.y,plate.z,camera)) continue;
+            float hover=(float)Math.sin(time*0.045F+plate.phase)*plate.hover;
+            pose.pushPose();
+            try {
+                pose.translate(plate.x-camera.x,plate.y+hover-camera.y,plate.z-camera.z);
+                Matrix4f matrix=pose.last().pose();
+                org.joml.Matrix3f normal=pose.last().normal();
+                float mx=0.0F,my=0.0F,mz=0.0F;
+                for(float[] v:plate.vertices) {mx+=v[0];my+=v[1];mz+=v[2];}
+                mx/=plate.vertices.length; my/=plate.vertices.length; mz/=plate.vertices.length;
+                for(int fi=0;fi<plate.faces.length;fi++) {
+                    int[] face=plate.faces[fi];
+                    float[] a=plate.vertices[face[0]],b=plate.vertices[face[1]],c=plate.vertices[face[2]];
+                    float ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2];
+                    float vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+                    float nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+                    float length=(float)Math.sqrt(nx*nx+ny*ny+nz*nz);
+                    if(length<1.0E-5F) continue;
+                    nx/=length; ny/=length; nz/=length;
+                    float fx=(a[0]+b[0]+c[0])/3.0F-mx;
+                    float fy=(a[1]+b[1]+c[1])/3.0F-my;
+                    float fz=(a[2]+b[2]+c[2])/3.0F-mz;
+                    if(nx*fx+ny*fy+nz*fz<0.0F) {
+                        float[] swap=b;b=c;c=swap;nx=-nx;ny=-ny;nz=-nz;
+                    }
+                    float diffuse=Math.max(0.0F,nx*-0.38F+ny*0.84F+nz*0.38F);
+                    float shade=0.26F+diffuse*0.74F;
+                    int color=(int)(220.0F*Math.min(1.0F,
+                            shade*plate.tint*(0.91F+((fi*17+5)&7)*0.016F)));
+                    if(fi<plate.topFaces) {
+                        emitPlateTopTriangle(consumer,matrix,normal,sprite,a,b,c,color,alphaByte,nx,ny,nz);
+                    } else {
+                        emitRockTriangle(consumer,matrix,normal,sprite,a,b,c,color,alphaByte,nx,ny,nz);
+                    }
+                }
+                for(RockCrack crack:plate.cracks) emitRockCrack(consumer,matrix,normal,sprite,crack,alphaByte);
+            } finally { pose.popPose(); }
+        }
+        buffer.endBatch(ROCK_RENDER_TYPE);
+    }
+
+    private static void emitPlateTopTriangle(VertexConsumer out,Matrix4f matrix,
+                                              org.joml.Matrix3f normal,TextureAtlasSprite sprite,
+                                              float[] a,float[] b,float[] c,int color,int alpha,
+                                              float nx,float ny,float nz) {
+        float[] ua=plateUv(a),ub=plateUv(b),uc=plateUv(c);
+        emitRockVertex(out,matrix,normal,sprite,a,ua,color,alpha,nx,ny,nz);
+        emitRockVertex(out,matrix,normal,sprite,b,ub,color,alpha,nx,ny,nz);
+        emitRockVertex(out,matrix,normal,sprite,c,uc,color,alpha,nx,ny,nz);
+        emitRockVertex(out,matrix,normal,sprite,c,uc,color,alpha,nx,ny,nz);
+    }
+
+    private static float[] plateUv(float[] point) {
+        float half=SURFACE_PLATE_CELL_SIZE*0.5F;
+        return new float[] {
+            Math.max(0.0F,Math.min(16.0F,(point[0]+half)/SURFACE_PLATE_CELL_SIZE*16.0F)),
+            Math.max(0.0F,Math.min(16.0F,(point[2]+half)/SURFACE_PLATE_CELL_SIZE*16.0F))
+        };
     }
 
     /**
@@ -2324,6 +2551,19 @@ public final class TimeEraseFractureEffect {
         double inverseLength = 1.0D / Math.sqrt(lengthSquared);
         double dot = (dx * view.lookX + dy * view.lookY + dz * view.lookZ) * inverseLength;
         return dot > -0.65D;
+    }
+
+    private static final class SurfacePlate {
+        final float x,y,z,phase,hover,tint;
+        final float[][] vertices;
+        final int[][] faces;
+        final int topFaces;
+        final RockCrack[] cracks;
+        SurfacePlate(float x,float y,float z,float phase,float hover,float tint,
+                     float[][] vertices,int[][] faces,int topFaces,RockCrack[] cracks) {
+            this.x=x;this.y=y;this.z=z;this.phase=phase;this.hover=hover;this.tint=tint;
+            this.vertices=vertices;this.faces=faces;this.topFaces=topFaces;this.cracks=cracks;
+        }
     }
 
     private static final class View {

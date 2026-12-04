@@ -5,11 +5,15 @@ Personal modified Roundabout build for Minecraft Java 1.20.1 / Fabric. Based on 
 ## Time Erase visuals
 
 - Roundabout's native six-face cosmic skybox remains the only world background during Time Erase, including the existing fade in and fade out.
-- Ordinary world blocks remain visible at activation and throughout the opening 2.30 seconds.
-- At 2.30 seconds, on the same tick the camera shake begins, world blocks smoothly darken into the cosmic void over 0.15 seconds; chunk rendering is then suppressed.
-- When Time Erase ends, normal world rendering is restored immediately without a delayed fade-in.
-- The client does not scan or re-render block geometry; no cracks, shards, debris, rocks, or aura are created.
-- No surface cracks, fractured blocks, block shards, floating debris, or rock meshes are created or rendered.
+- Ordinary world blocks remain visible through the opening 1.95 seconds.
+- At 1.95 seconds, normal world blocks receive an extremely sharp white overexposure flash lasting 0.10 seconds.
+- At 2.05 seconds, normal chunks are hidden and replaced by large, angular, low-profile 3D stone plates in a 30-block circular radius.
+- The plates are separate neighboring polygons with irregular sharp edges, beveled sides, and individual shallow 3D fractures. They are packed close together but never stacked or intersecting.
+- Plate tops remain almost level: small facet differences and weak hovering stay within roughly 2 cm. There is no strong rotation or launch animation.
+- Narrow gaps between the slabs reveal the native cosmic skybox.
+- The slab field fades away from 3.90 to 4.00 seconds, leaving only the native cosmic skybox at 4.00 seconds.
+- The existing subtle camera shake still begins at 2.30 seconds; normal world rendering returns immediately when Time Erase ends.
+- The geometry is client-side only: no block states, collision, entities, or server world state are modified.
 - The existing screen-space neon transition is retained unchanged.
 - Existing red future-position projections, smoothing, body offset, and subtle residue remain enabled.
 - The vertical camera shake still begins at 2.30 seconds and has been reduced further to a very subtle amplitude.

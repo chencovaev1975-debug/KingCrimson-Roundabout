@@ -79,11 +79,8 @@ public final class TimeEraseFractureEffect {
     private static final int BLOCK_BRIGHTEN_END_TICK = 37;
     private static final int NORMAL_CHUNK_HIDE_TICK = 37;
     private static final float BLOCK_BRIGHTEN_MULTIPLIER = 1.85F;
-    // Fractured plates appear in the same frame as the block-brightening pulse.
-    private static final int SURFACE_PLATE_REVEAL_TICK = 35;
-    private static final int SURFACE_PLATE_FADE_START_TICK = 78;
-    private static final int SURFACE_PLATE_END_TICK = 80;
-    // Fade independently generated 3D fragments out at the end of the opening scene.
+    // Large 3D debris appears with the block-brightening pulse and fades at 4.00 s.
+    private static final int FRAGMENT_REVEAL_TICK = 35;
     private static final int FRAGMENT_FADE_START_TICK = 78;
     private static final int FRAGMENT_END_TICK = 80;
     private static final int CAMERA_SHAKE_END_TICK = 64;
@@ -598,7 +595,7 @@ public final class TimeEraseFractureEffect {
                               Camera camera, float partialTick) {
         if (!effectActive || !ClientUtil.isUsingTimeErase || !ClientUtil.renderTimeErase()) return;
         float time = elapsedTicks + partialTick;
-        if (time < SURFACE_PLATE_REVEAL_TICK || time >= FRAGMENT_END_TICK
+        if (time < FRAGMENT_REVEAL_TICK || time >= FRAGMENT_END_TICK
                 || GROUND_FRAGMENTS.isEmpty()) return;
         float alpha = time < FRAGMENT_FADE_START_TICK ? 1.0F
                 : Math.max(0.0F, Math.min(1.0F,
@@ -620,11 +617,8 @@ public final class TimeEraseFractureEffect {
                 ^ 0x4B435F3344465247L;
         Random random = new Random(seed);
 
-        // Large broken slabs form the main silhouettes; medium and small meshes
-        // fill the gaps without becoming one overlapping pile.
-        createGroundFragmentTier(level, random, 22, 0);
-        createGroundFragmentTier(level, random, 26, 1);
-        createGroundFragmentTier(level, random, 52, 2);
+        // Only large fractured chunks remain; medium and small tiers are deliberately disabled.
+        createGroundFragmentTier(level, random, 36, 0);
     }
 
     private static void createGroundFragmentTier(ClientLevel level, Random random,
@@ -632,7 +626,7 @@ public final class TimeEraseFractureEffect {
         for (int index = 0; index < count; index++) {
             float scale;
             if (sizeClass == 0) {
-                scale = 1.28F + random.nextFloat() * 0.54F;
+                scale = 1.55F + random.nextFloat() * 0.50F;
             } else if (sizeClass == 1) {
                 scale = 0.72F + random.nextFloat() * 0.42F;
             } else {

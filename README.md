@@ -10,7 +10,7 @@ Personal modified Roundabout build for Minecraft Java 1.20.1 / Fabric. Based on 
 - At that exact same 1.75-second moment, the surface breaks into individually generated volumetric 3D rock fragments across a 30-block radius.
 - Every fragment gets its own low-poly mesh: independently randomized 5–7-sided rings, chipped vertices, top and bottom caps, irregular faces, and optional real concave impact dents/branching cracks. No PNG cards, decals, or shared repeated mesh.
 - Every piece has a separate random yaw, pitch and roll. Some lean down into the ground, some lift one edge upward, and others lie on a diagonal; the orientations are static, not a spinning animation.
-- Fragments vary by size and silhouette: broad slabs, long angular shards, chunky pieces and a smaller number of upright splinters.
+- Only 36 large fragments remain; medium and small fragments are removed. Large meshes are scaled up to roughly 3–5 blocks across and vary between broad slabs, long angular shards, chunky pieces and occasional upright splinters.
 - Each piece takes its atlas particle texture from the actual solid surface block at its own location, rather than using one hard-coded stone image for every fragment.
 - After the 0.10-second brightness pulse, the gaps between plates reveal the native cosmic skybox.
 - The slab field fades away from 3.90 to 4.00 seconds, leaving only the native cosmic skybox at 4.00 seconds.

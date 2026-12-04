@@ -240,17 +240,35 @@ replace_once(
         roundabout$renderAnubisMemory($$1);""",
     "apply vertical Time Erase camera shake"
 )
+# Draw the large meshes inside Roundabout's late camera-relative pass,
+# before the first endLastBatch flush. renderLevel TAIL has already restored the camera pose.
+replace_once(
+    renderer,
+    """            this.roundabout$renderStringOnPlayer(player, $$10, $$11, $$12, partialTick, $$0, (MultiBufferSource) $$20);
+        }
+    }
+
+    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
+            at = @At(value = "TAIL"))""",
+    """            this.roundabout$renderStringOnPlayer(player, $$10, $$11, $$12, partialTick, $$0, (MultiBufferSource) $$20);
+        }
+        TimeEraseFractureEffect.render($$0, this.renderBuffers.bufferSource(), $$4, partialTick);
+    }
+
+    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
+            at = @At(value = "TAIL"))""",
+    "render large 3D debris in the active camera pass"
+)
 replace_once(
     renderer,
     """        RenderCallbackRegistry.roundabout$LEVEL_RENDER_FINISH(partialTick);
 
     }""",
     """        RenderCallbackRegistry.roundabout$LEVEL_RENDER_FINISH(partialTick);
-        TimeEraseFractureEffect.render($$0, this.renderBuffers.bufferSource(), $$4, partialTick);
         TimeEraseFractureEffect.removeCameraShake($$0);
 
     }""",
-    "render visible ground plates after the world pass and restore render pose"
+    "restore camera pose after Time Erase shake"
 )
 
 
@@ -262,6 +280,16 @@ def update_source_once(path, old, new, label):
     if count != 1:
         raise SystemExit(f"{label}: expected one anchor, found {count}")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
+
+client_util = root / "common/src/main/java/net/hydra/jojomod/client/ClientUtil.java"
+update_source_once(
+    client_util,
+    """                    if (clientTicker % 2 == 0) {
+                        ClientEffectUtil.spawnTerrainFragment(player);
+                    }""",
+    """                    // The dedicated large 3D debris field replaces Roundabout's tiny terrain fragments.""",
+    "disable tiny default Time Erase terrain fragments"
+)
 
 # Silence the activating client's world audio during Time Erase while retaining
 # only its activation/end sounds, Diavolo theme, and nearby King Crimson impacts.

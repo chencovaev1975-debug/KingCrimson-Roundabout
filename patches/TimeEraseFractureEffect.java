@@ -272,6 +272,11 @@ public final class TimeEraseFractureEffect {
         }
     }
 
+    /** Hide normal chunks only when the shake/void transition begins. */
+    public static boolean shouldHideWorldBlocks() {
+        return effectActive && elapsedTicks >= SHATTER_TICK;
+    }
+
     public static boolean isWorldAudioMuted() {
         return worldAudioMuted;
     }
@@ -2281,7 +2286,7 @@ public final class TimeEraseFractureEffect {
         float progress = (t - SHATTER_TICK)
                 / (float) (CAMERA_SHAKE_END_TICK - SHATTER_TICK);
         float envelope = (float) Math.pow(1.0F - progress, 1.35D);
-        return (float) Math.sin((t - SHATTER_TICK) * 2.15F) * 0.16F * envelope;
+        return (float) Math.sin((t - SHATTER_TICK) * 2.15F) * 0.07F * envelope;
     }
 
     private static boolean isInView(double x, double y, double z, View view) {

@@ -109,7 +109,7 @@ public final class TimeEraseFractureEffect {
             {1.0F, 1.0F}, {15.0F, 1.0F}, {8.0F, 15.0F}
     };
     private static final RenderType ROCK_RENDER_TYPE =
-            RenderType.entityTranslucent(TextureAtlas.LOCATION_BLOCKS);
+            RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS);
     private static final List<BlockRecord> BLOCKS = new ArrayList<>(MAX_BLOCKS);
     // Only real terrain-surface blocks may seed the upward rock eruption.
     private static final List<BlockRecord> GROUND_ANCHORS = new ArrayList<>(3000);
@@ -666,7 +666,7 @@ public final class TimeEraseFractureEffect {
 
                 // The average centre remains near the terrain. Independent pitch/roll
                 // makes one edge bite downward while another edge lifts above the ground.
-                float worldY = groundY + 0.035F + scale * 0.075F;
+                float worldY = groundY + 0.16F + scale * 0.14F;
                 float yaw = random.nextFloat() * 360.0F;
                 float pitch = randomSignedFragmentTilt(random);
                 float roll = randomSignedFragmentTilt(random);
@@ -801,7 +801,7 @@ public final class TimeEraseFractureEffect {
                             + ((face[0] * 17 + face[1] * 11 + face[2] * 7) & 15) * 0.018F;
                     int color = (int) (238.0F * Math.min(1.0F, shade * variation));
 
-                    emitRockTriangle(consumer, matrix, normalMatrix, sprite,
+                    emitGroundFragmentTriangle(consumer, matrix, normalMatrix, sprite,
                             a, b, c, color, alphaByte, nx, ny, nz);
                 }
 
@@ -2293,6 +2293,49 @@ public final class TimeEraseFractureEffect {
 
         // Flush the complete rock mesh and its surface grooves together.
         buffer.endBatch(ROCK_RENDER_TYPE);
+    }
+
+    /** Project each rock face onto its own plane so the texture follows the 3D geometry. */
+    private static void emitGroundFragmentTriangle(VertexConsumer consumer,
+                                                     Matrix4f matrix,
+                                                     org.joml.Matrix3f normalMatrix,
+                                                     TextureAtlasSprite sprite,
+                                                     float[] a, float[] b, float[] c,
+                                                     int color, int alpha,
+                                                     float nx, float ny, float nz) {
+        float[] uvA = fragmentFaceUv(a, nx, ny, nz);
+        float[] uvB = fragmentFaceUv(b, nx, ny, nz);
+        float[] uvC = fragmentFaceUv(c, nx, ny, nz);
+        emitRockVertex(consumer, matrix, normalMatrix, sprite, a, uvA,
+                color, alpha, nx, ny, nz);
+        emitRockVertex(consumer, matrix, normalMatrix, sprite, b, uvB,
+                color, alpha, nx, ny, nz);
+        emitRockVertex(consumer, matrix, normalMatrix, sprite, c, uvC,
+                color, alpha, nx, ny, nz);
+        emitRockVertex(consumer, matrix, normalMatrix, sprite, c, uvC,
+                color, alpha, nx, ny, nz);
+    }
+
+    private static float[] fragmentFaceUv(float[] point, float nx, float ny, float nz) {
+        float ax = Math.abs(nx);
+        float ay = Math.abs(ny);
+        float az = Math.abs(nz);
+        float u;
+        float v;
+        if (ay >= ax && ay >= az) {
+            u = point[0];
+            v = point[2];
+        } else if (ax >= az) {
+            u = point[2];
+            v = point[1];
+        } else {
+            u = point[0];
+            v = point[1];
+        }
+        return new float[] {
+                Math.max(0.0F, Math.min(16.0F, 8.0F + u * 8.0F)),
+                Math.max(0.0F, Math.min(16.0F, 8.0F + v * 8.0F))
+        };
     }
 
     private static void emitRockTriangle(VertexConsumer consumer,

@@ -252,7 +252,14 @@ replace_once(
             at = @At(value = "TAIL"))""",
     """            this.roundabout$renderStringOnPlayer(player, $$10, $$11, $$12, partialTick, $$0, (MultiBufferSource) $$20);
         }
-        TimeEraseFractureEffect.render($$0, this.renderBuffers.bufferSource(), $$4, partialTick);
+    }
+
+    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;endLastBatch()V", ordinal = 1, shift = At.Shift.BEFORE))
+    private void roundabout$renderTimeEraseDebris(PoseStack poseStack, float partialTick, long $$2, boolean $$3,
+                                                   Camera camera, GameRenderer gameRenderer, LightTexture lightTexture,
+                                                   Matrix4f matrix, CallbackInfo ci) {
+        TimeEraseFractureEffect.render(poseStack, this.renderBuffers.bufferSource(), camera, partialTick);
     }
 
     @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",

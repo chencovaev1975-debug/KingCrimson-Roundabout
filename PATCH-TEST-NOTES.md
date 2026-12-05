@@ -1,30 +1,28 @@
-# Time Erase large 3D debris visibility fix — verification notes
+# Time Erase large 3D debris visibility correction — verification notes
 
 ## Implemented timeline
 
 - Ticks 0–34 (0.00–1.75 s): ordinary world blocks remain visible.
-- Tick 35 (1.75 s): 36 individually generated large 3D fragments appear in the late internal LevelRenderer camera pass, together with the brief block-brightening pulse.
-- Ticks 35–36 (1.75–1.85 s): 0.10-second texture-preserving brightness lift at 1.85x.
-- Tick 37 (1.85 s): ordinary chunk layers are suppressed, revealing cosmic gaps around the fragments.
-- Ticks 78–79 (3.90–4.00 s): large fragments fade away.
+- Tick 35 (1.75 s): 36 large individual 3D fragments appear in a late LevelRenderer camera-relative pass; block brightness lifts at the same time.
+- Ticks 35–36: texture-preserving brightness lift at 1.85x.
+- Tick 37 (1.85 s): ordinary chunk layers are suppressed, so only the cosmic sky and large fragments remain.
+- Ticks 78–79 (3.90–4.00 s): large fragments fade out.
 - Tick 80 (4.00 s): only the native cosmic skybox remains.
-- Camera shake remains at 2.30 seconds; existing sound and screen transition code is unchanged.
+- Camera shake remains at 2.30 seconds; existing sound and screen-transition timing are preserved.
 
-## Quantity and geometry
+## Render-order correction
 
-- Exactly one size tier is generated: 36 large meshes. Medium and small tiers are not called.
-- Each fragment uses its own unique `createRockMesh` output with 5–7-sided rings, chipped vertices, top and bottom caps, irregular faces and optional concave hammer dents/branching cracks.
-- Large fragment scale is 1.55–2.05, making each piece roughly 3–5 blocks across depending on mesh profile.
-- Each fragment has its own random yaw plus independent positive/negative pitch and roll. Some edges angle down into the ground while others lift up.
-- Spacing prevents the meshes from intersecting. Anchors are sampled over a 30-block radius and use the local terrain block's texture.
-- Hover stays weak, 0.6–2 cm; there is no strong spinning or launch animation.
-- Roundabout's default tiny one-block Time Erase fragments are disabled while the dedicated large field is active.
+The previous mesh draw was inserted into Roundabout's first `endLastBatch` pass (`ordinal=0`). That point is early enough for later world geometry to overdraw the fragments. The new `roundabout$renderTimeEraseDebris` injection draws at the second batch boundary (`ordinal=1`), after the main terrain/entity pass while the camera-relative PoseStack is still in scope. The existing `renderLevel` TAIL hook now only restores the camera shake.
 
-## Rendering correction
+Fragments use `entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS)` rather than a translucent entity pass, giving solid opaque stone faces with backface culling disabled. They flush their own render type immediately.
 
-- The previous draw call was appended to renderLevel TAIL, after the camera pose had been restored. The new draw call is appended to the late `roundabout$renderLevelLead` injection at the first `endLastBatch` call, matching the camera-relative pass used by Roundabout afterimages.
-- The TAIL hook only removes the temporary camera shake.
+## Geometry and texture
+
+- Exactly 36 large meshes are generated; medium and small tiers stay disabled.
+- Every fragment has its own `RockMesh` vertices/faces, size, material, yaw, pitch and roll.
+- Large pieces now sit slightly farther out of the terrain, while their lower halves remain embedded.
+- Each face uses a dominant-axis UV projection rather than the same triangular UV patch, so texture maps across the actual facet.
 
 ## Verification status
 
-GitHub Actions must compile the updated patch and Fabric JAR. A real Minecraft in-game test is still required to confirm appearance and tune the geometry if needed.
+GitHub Actions must compile the updated source and produce a JAR. The new JAR will be inspected for the ordinal-1 render hook, the opaque no-cull render type and the large-only generator. A live Minecraft visual test remains necessary to confirm the final image.

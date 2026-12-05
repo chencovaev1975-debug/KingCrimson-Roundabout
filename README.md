@@ -11,10 +11,11 @@ Personal modified Roundabout build for Minecraft Java 1.20.1 / Fabric. Based on 
 - Every fragment gets its own low-poly mesh: independently randomized 5–7-sided rings, chipped vertices, top and bottom caps, irregular faces, and optional real concave impact dents/branching cracks. No PNG cards, decals, or shared repeated mesh.
 - Every piece has a separate random yaw, pitch and roll. Some lean down into the ground, some lift one edge upward, and others lie on a diagonal; the orientations are static, not a spinning animation.
 - Only 36 large fragments remain; medium and small fragments are removed. Large meshes are scaled up to roughly 3–5 blocks across and vary between broad slabs, long angular shards, chunky pieces and occasional upright splinters.
-- Each piece takes its atlas particle texture from the actual solid surface block at its own location, rather than using one hard-coded stone image for every fragment.
+- Each piece takes its atlas particle texture from the actual solid surface block at its own location. Individual faces use a dominant-axis UV projection, so stone texture follows each 3D face instead of repeating one triangular texture crop.
 - After the 0.10-second brightness pulse, the gaps between plates reveal the native cosmic skybox.
 - The slab field fades away from 3.90 to 4.00 seconds, leaving only the native cosmic skybox at 4.00 seconds.
 - The existing subtle camera shake still begins at 2.30 seconds; normal world rendering returns immediately when Time Erase ends.
+- Debris uses an opaque, double-sided cutout render type and is drawn after the main terrain pass, not before it.
 - The geometry is client-side only: no block states, collision, entities, or server world state are modified.
 - The existing screen-space neon transition is retained unchanged.
 - Existing red future-position projections, smoothing, body offset, and subtle residue remain enabled.

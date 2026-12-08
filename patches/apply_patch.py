@@ -334,7 +334,7 @@ replace_once(
 replace_once(
     renderer,
     """    private void roundabout$renderLevelLead(PoseStack $0, float partialTick, long $2, boolean $3,
-                                        Camera $$4, GameRenderer $$5, LightTexture $$6,
+                                        Camera $4, GameRenderer $5, LightTexture $6,
                                         Matrix4f matrix, CallbackInfo ci) {
 
         Player player = Minecraft.getInstance().player;""",

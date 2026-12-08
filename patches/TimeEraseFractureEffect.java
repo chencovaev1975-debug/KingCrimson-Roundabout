@@ -81,10 +81,10 @@ public final class TimeEraseFractureEffect {
     private static final float BLOCK_BRIGHTEN_MULTIPLIER = 1.85F;
     // Massive 3D boulders split into medium rock chunks, then smaller broken pieces.
     // The three generated tiers have a hard combined ceiling of exactly 300 meshes.
-    private static final int FRAGMENT_REVEAL_TICK = 35; // 1.75 s
-    // Large boulders crumble quickly on the 2.30 s shatter flash.
-    private static final int LARGE_TO_MEDIUM_START_TICK = SHATTER_TICK;
-    private static final int LARGE_TO_MEDIUM_END_TICK = 49;
+    private static final int FRAGMENT_REVEAL_TICK = 33; // 1.65 s
+    // Large chunks begin crumbling before the 1.75 s white flash and finish by 2.15 s.
+    private static final int LARGE_TO_MEDIUM_START_TICK = 33;
+    private static final int LARGE_TO_MEDIUM_END_TICK = 43;
     // Medium chunks begin crumbling at 2.50 s and finish by 2.80 s.
     private static final int MEDIUM_TO_SMALL_START_TICK = 50;
     private static final int MEDIUM_TO_SMALL_END_TICK = 56;
@@ -686,7 +686,7 @@ public final class TimeEraseFractureEffect {
         // Selected exposed top-surface columns seed individual large 3D boulders.
         // The cascade is deterministic and never modifies world blocks.
         createSurfaceBlockFragments(level, random);
-        createFragmentCascade(random);
+        createFragmentCascade(level, random);
     }
 
     /**
@@ -705,9 +705,8 @@ public final class TimeEraseFractureEffect {
             for (int z = centerBlockZ - FRAGMENT_RADIUS; z <= centerBlockZ + FRAGMENT_RADIUS; z++) {
                 int dz = z - centerBlockZ;
                 int distanceSquared = dx * dx + dz * dz;
-                // Sample all directions, including directly in front of the player.
-                // Keep only the close-in five-block ring clear at the source stage.
-                if (distanceSquared > radiusSquared || distanceSquared < 25) continue;
+                // Include every direction and the ground directly beneath the player.
+                if (distanceSquared > radiusSquared) continue;
 
                 int surfaceY = findTerrainSurfaceY(level, x, z);
                 if (surfaceY == Integer.MIN_VALUE) continue;
@@ -733,6 +732,37 @@ public final class TimeEraseFractureEffect {
 
         java.util.Collections.shuffle(candidates, random);
         List<BlockSnapshot> selected = new ArrayList<>(MAX_GROUND_FRAGMENT_COUNT);
+
+        // Reserve a small, low-profile rubble field around the player's feet.
+        // Sorting by distance guarantees the column under the player is selected
+        // first whenever it is a valid exposed surface block.
+        List<BlockSnapshot> innerCandidates = new ArrayList<>();
+        for (BlockSnapshot candidate : candidates) {
+            int dx = candidate.x - centerBlockX;
+            int dz = candidate.z - centerBlockZ;
+            if (dx * dx + dz * dz <= 9) innerCandidates.add(candidate);
+        }
+        innerCandidates.sort((a, b) -> {
+            int adx = a.x - centerBlockX;
+            int adz = a.z - centerBlockZ;
+            int bdx = b.x - centerBlockX;
+            int bdz = b.z - centerBlockZ;
+            return Integer.compare(adx * adx + adz * adz, bdx * bdx + bdz * bdz);
+        });
+        for (BlockSnapshot candidate : innerCandidates) {
+            if (selected.size() >= 16) break;
+            boolean tooClose = false;
+            for (BlockSnapshot previous : selected) {
+                double dx = candidate.x - previous.x;
+                double dz = candidate.z - previous.z;
+                if (dx * dx + dz * dz < 0.90D) {
+                    tooClose = true;
+                    break;
+                }
+            }
+            if (!tooClose) selected.add(candidate);
+        }
+
         double[] spacingPasses = {2.85D, 2.45D, 2.05D, 1.72D};
         for (double spacing : spacingPasses) {
             double spacingSquared = spacing * spacing;
@@ -755,10 +785,16 @@ public final class TimeEraseFractureEffect {
         for (BlockSnapshot source : selected) {
             float worldX = source.x + 0.5F + (random.nextFloat() - 0.5F) * 0.30F;
             float worldZ = source.z + 0.5F + (random.nextFloat() - 0.5F) * 0.30F;
-            // Each boulder is wide and thick; keep its lower mesh vertices exactly
-            // on the sampled surface instead of suspending the object above it.
-            float scale = 1.65F + random.nextFloat() * 0.55F;
-            RockMesh mesh = createRockMesh(new Random(random.nextLong()), 0);
+            int dx = source.x - (int) Math.floor(centerX);
+            int dz = source.z - (int) Math.floor(centerZ);
+            boolean underfoot = dx * dx + dz * dz <= 9;
+
+            // Under the player, use compact low rubble rather than eye-level boulders.
+            // The rest of the 13-block field keeps the full 3D boulder scale.
+            float scale = underfoot
+                    ? 0.56F + random.nextFloat() * 0.16F
+                    : 1.65F + random.nextFloat() * 0.55F;
+            RockMesh mesh = createRockMesh(new Random(random.nextLong()), underfoot ? 2 : 0);
             float lowestMeshY = Float.POSITIVE_INFINITY;
             for (float[] vertex : mesh.vertices) {
                 lowestMeshY = Math.min(lowestMeshY, vertex[1]);
@@ -767,8 +803,8 @@ public final class TimeEraseFractureEffect {
 
             // Grounded chunks settle with only a trace of angular variation.
             float yaw = random.nextFloat() * 360.0F;
-            float pitch = randomSignedFragmentTilt(random) * 0.012F;
-            float roll = randomSignedFragmentTilt(random) * 0.012F;
+            float pitch = randomSignedFragmentTilt(random) * (underfoot ? 0.003F : 0.012F);
+            float roll = randomSignedFragmentTilt(random) * (underfoot ? 0.003F : 0.012F);
 
             GROUND_FRAGMENTS.add(new GroundFragment(
                     worldX, worldY, worldZ,
@@ -784,7 +820,7 @@ public final class TimeEraseFractureEffect {
      * Sixty of those medium chunks then break into small angular fragments:
      * all three tiers together are capped at 300 meshes.
      */
-    private static void createFragmentCascade(Random random) {
+    private static void createFragmentCascade(ClientLevel level, Random random) {
         MEDIUM_FRAGMENTS.clear();
         SMALL_FRAGMENTS.clear();
 
@@ -799,17 +835,21 @@ public final class TimeEraseFractureEffect {
             float startR = parent.scale * (0.035F + random.nextFloat() * 0.045F);
             float endR = parent.scale * (0.32F + random.nextFloat() * 0.18F);
             float sx = parent.x + (float) Math.cos(angle) * startR;
-            float sy = parent.y + (random.nextFloat() - 0.5F) * 0.06F;
             float sz = parent.z + (float) Math.sin(angle) * startR;
             float ex = parent.x + (float) Math.cos(angle) * endR;
-            float ey = parent.y + 0.28F + random.nextFloat() * 0.66F;
             float ez = parent.z + (float) Math.sin(angle) * endR;
             float scale = parent.scale * (0.48F + random.nextFloat() * 0.14F);
             RockMesh mesh = createRockMesh(new Random(random.nextLong()), 1);
+            float parentGroundY = parent.y + getLowestMeshY(parent.mesh) * parent.scale - 0.06F;
+            float sy = getGroundedFragmentCenterY(level, sx, sz, mesh, scale, parentGroundY);
+            float ey = getGroundedFragmentCenterY(level, ex, ez, mesh, scale, parentGroundY);
+            boolean underfoot = squaredHorizontalDistance(parent.x, parent.z, centerX, centerZ) <= 9.0D;
+            float lift = underfoot ? 0.0F : 0.08F + random.nextFloat() * 0.14F;
+            float tilt = underfoot ? 0.30F : 0.74F;
             MEDIUM_FRAGMENTS.add(new FragmentShard(sx, sy, sz, ex, ey, ez, scale,
                     random.nextFloat() * 360.0F,
-                    randomSignedFragmentTilt(random) * 0.74F,
-                    randomSignedFragmentTilt(random) * 0.74F, parent.material, mesh));
+                    randomSignedFragmentTilt(random) * tilt,
+                    randomSignedFragmentTilt(random) * tilt, lift, parent.material, mesh));
         }
 
         int smallCount = Math.min(MAX_SMALL_FRAGMENT_COUNT, MEDIUM_FRAGMENTS.size() * 3 / 7);
@@ -821,18 +861,48 @@ public final class TimeEraseFractureEffect {
             float startR = parent.scale * (0.035F + random.nextFloat() * 0.05F);
             float endR = parent.scale * (0.40F + random.nextFloat() * 0.20F);
             float sx = parent.endX + (float) Math.cos(angle) * startR;
-            float sy = parent.endY + (random.nextFloat() - 0.5F) * 0.06F;
             float sz = parent.endZ + (float) Math.sin(angle) * startR;
             float ex = parent.endX + (float) Math.cos(angle) * endR;
-            float ey = parent.endY + (random.nextFloat() - 0.5F) * parent.scale * 0.48F;
             float ez = parent.endZ + (float) Math.sin(angle) * endR;
             float scale = parent.scale * (0.30F + random.nextFloat() * 0.10F);
             RockMesh mesh = createRockMesh(new Random(random.nextLong()), 2);
+            float parentGroundY = parent.endY + getLowestMeshY(parent.mesh) * parent.scale - 0.06F;
+            float sy = getGroundedFragmentCenterY(level, sx, sz, mesh, scale, parentGroundY);
+            float ey = getGroundedFragmentCenterY(level, ex, ez, mesh, scale, parentGroundY);
+            boolean underfoot = squaredHorizontalDistance(parent.endX, parent.endZ, centerX, centerZ) <= 9.0D;
+            float lift = underfoot ? 0.0F : 0.025F + random.nextFloat() * 0.075F;
+            float tilt = underfoot ? 0.34F : 0.90F;
             SMALL_FRAGMENTS.add(new FragmentShard(sx, sy, sz, ex, ey, ez, scale,
                     random.nextFloat() * 360.0F,
-                    randomSignedFragmentTilt(random) * 0.90F,
-                    randomSignedFragmentTilt(random) * 0.90F, parent.material, mesh));
+                    randomSignedFragmentTilt(random) * tilt,
+                    randomSignedFragmentTilt(random) * tilt, lift, parent.material, mesh));
         }
+    }
+
+    private static float getLowestMeshY(RockMesh mesh) {
+        float lowest = Float.POSITIVE_INFINITY;
+        for (float[] vertex : mesh.vertices) lowest = Math.min(lowest, vertex[1]);
+        return lowest;
+    }
+
+    private static float getHighestMeshY(RockMesh mesh) {
+        float highest = Float.NEGATIVE_INFINITY;
+        for (float[] vertex : mesh.vertices) highest = Math.max(highest, vertex[1]);
+        return highest;
+    }
+
+    private static float getGroundedFragmentCenterY(ClientLevel level, float x, float z,
+                                                     RockMesh mesh, float scale,
+                                                     float fallbackGroundY) {
+        int surfaceY = findTerrainSurfaceY(level, (int) Math.floor(x), (int) Math.floor(z));
+        float groundTopY = surfaceY == Integer.MIN_VALUE ? fallbackGroundY : surfaceY + 1.0F;
+        return groundTopY + 0.06F - getLowestMeshY(mesh) * scale;
+    }
+
+    private static double squaredHorizontalDistance(double x1, double z1, double x2, double z2) {
+        double dx = x1 - x2;
+        double dz = z1 - z2;
+        return dx * dx + dz * dz;
     }
 
     private static float randomSignedFragmentTilt(Random random) {
@@ -883,7 +953,7 @@ public final class TimeEraseFractureEffect {
             if (dx * dx + dz * dz > maxDistanceSquared) continue;
             // Keep fragments away from the immediate camera area, but allow
             // them across the entire forward view as well as around the sides.
-            if (isInsideCameraClearZone(fragment.x, fragment.z, camera, fragment.scale)) continue;
+            if (isInsideCameraClearZone(fragment, camera)) continue;
             if (!isInView(fragment.x, fragment.y, fragment.z, camera)) continue;
 
             TextureAtlasSprite sprite = spriteCache.get(fragment.material);
@@ -994,12 +1064,13 @@ public final class TimeEraseFractureEffect {
         List<GroundFragment> renderList = new ArrayList<>(fragments.size());
         for (FragmentShard shard : fragments) {
             float x = shard.startX + (shard.endX - shard.startX) * eased;
-            float y = shard.startY + (shard.endY - shard.startY) * eased;
+            float y = shard.startY + (shard.endY - shard.startY) * eased
+                    + (float) Math.sin(progress * Math.PI) * shard.lift;
             float z = shard.startZ + (shard.endZ - shard.startZ) * eased;
             float spin = eased * (shard.scale > 0.65F ? 28.0F : 40.0F);
             renderList.add(new GroundFragment(x, y, z, shard.scale * scaleMultiplier,
                     shard.yaw + spin, shard.pitch + spin * 0.32F, shard.roll - spin * 0.24F,
-                    (float) (Math.PI * 2.0D) * (shard.scale + 0.5F), 0.006F,
+                    (float) (Math.PI * 2.0D) * (shard.scale + 0.5F), 0.0F,
                     shard.scale * 1.25F, shard.material, shard.mesh));
         }
         renderGroundFragments(renderList, poseStack, buffer, camera, time, alpha, 1.0F);
@@ -2812,19 +2883,17 @@ public final class TimeEraseFractureEffect {
      * mesh's visible radius, not just its center point, while leaving the entire
      * forward view available for debris at a readable distance.
      */
-    private static boolean isInsideCameraClearZone(double x, double z, View view,
-                                                    float fragmentScale) {
-        double dx = x - view.x;
-        double dz = z - view.z;
-        double distanceSquared = dx * dx + dz * dz;
-        double distance = Math.sqrt(distanceSquared);
-        double objectRadius = Math.max(0.65D, fragmentScale * 1.85D);
+    private static boolean isInsideCameraClearZone(GroundFragment fragment, View view) {
+        double distanceSquared = squaredHorizontalDistance(
+                fragment.x, fragment.z, view.x, view.z);
+        if (distanceSquared > 25.0D) return false;
 
-        // A generous close-range buffer protects the camera from oversized chunks.
-        double nearClearance = 7.0D + Math.min(objectRadius, 4.0D) * 0.50D;
-        // Only suppress near-camera fragments. The forward cone is deliberately
-        // open so rocks can appear in front of the player at a readable distance.
-        return distance < nearClearance;
+        // Ground rubble under the player is allowed as long as its upper surface
+        // stays safely below eye level. Only near fragments that can cross the
+        // camera's sightline are suppressed.
+        double topY = fragment.y
+                + (getHighestMeshY(fragment.mesh) + 0.20F) * fragment.scale;
+        return topY > view.y - 0.35D;
     }
 
     private static boolean isInView(double x, double y, double z, View view) {
@@ -2840,15 +2909,15 @@ public final class TimeEraseFractureEffect {
 
     private static final class FragmentShard {
         final float startX, startY, startZ, endX, endY, endZ;
-        final float scale, yaw, pitch, roll;
+        final float scale, yaw, pitch, roll, lift;
         final BlockState material;
         final RockMesh mesh;
         FragmentShard(float startX, float startY, float startZ, float endX, float endY, float endZ,
-                      float scale, float yaw, float pitch, float roll,
+                      float scale, float yaw, float pitch, float roll, float lift,
                       BlockState material, RockMesh mesh) {
             this.startX=startX; this.startY=startY; this.startZ=startZ;
             this.endX=endX; this.endY=endY; this.endZ=endZ;
-            this.scale=scale; this.yaw=yaw; this.pitch=pitch; this.roll=roll;
+            this.scale=scale; this.yaw=yaw; this.pitch=pitch; this.roll=roll; this.lift=lift;
             this.material=material; this.mesh=mesh;
         }
     }

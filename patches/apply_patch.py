@@ -143,13 +143,6 @@ for filename, target in addon_files.items():
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
 
-# Install a client-only BlockRenderDispatcher filter for beds and container blocks.
-block_filter_source = Path(__file__).with_name("TimeEraseBlockRenderDispatcher.java")
-block_filter_target = root / "common/src/main/java/net/hydra/jojomod/mixin/TimeEraseBlockRenderDispatcher.java"
-if not block_filter_source.exists():
-    raise SystemExit("Missing addon source: patches/TimeEraseBlockRenderDispatcher.java")
-block_filter_target.write_text(block_filter_source.read_text(encoding="utf-8"), encoding="utf-8")
-
 # Generate two tiny white/alpha textures locally. The tint and alpha are supplied
 # by the render layers, so no external image dependency or network fetch is needed.
 def write_rgba_png(path, width, height, pixel_fn):
@@ -363,14 +356,6 @@ particle_source = particle_source.replace(
     1
 )
 particle_engine.write_text(particle_source, encoding="utf-8")
-
-mixin_config = root / "common/src/main/resources/roundabout.mixins.json"
-update_source_once(
-    mixin_config,
-    '    "ZLevelRenderer",',
-    '    "ZLevelRenderer",'+chr(10)+'    "TimeEraseBlockRenderDispatcher",',
-    "register Time Erase block visibility mixin"
-)
 
 # Silence the activating client's world audio during Time Erase while retaining
 # only its activation/end sounds, Diavolo theme, and nearby King Crimson impacts.

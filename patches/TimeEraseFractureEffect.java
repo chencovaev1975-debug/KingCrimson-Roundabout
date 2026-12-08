@@ -79,9 +79,14 @@ public final class TimeEraseFractureEffect {
     private static final int BLOCK_BRIGHTEN_END_TICK = 37;
     private static final int NORMAL_CHUNK_HIDE_TICK = 37;
     private static final float BLOCK_BRIGHTEN_MULTIPLIER = 1.85F;
-    // Large 3D debris appears with the block-brightening pulse and fades at 4.00 s.
+    // The white flash is untouched. Real 3D fractures begin on its first frame.
+    // Large slabs break into medium chunks from 1.85–2.65 s; medium chunks
+    // crumble into small chips from 2.65–3.20 s; the chips vanish by 4.00 s.
     private static final int FRAGMENT_REVEAL_TICK = 35;
-    private static final int FRAGMENT_FADE_START_TICK = 78;
+    private static final int LARGE_TO_MEDIUM_START_TICK = 37;
+    private static final int LARGE_TO_MEDIUM_END_TICK = 53;
+    private static final int MEDIUM_TO_SMALL_START_TICK = 53;
+    private static final int MEDIUM_TO_SMALL_END_TICK = 64;
     private static final int FRAGMENT_END_TICK = 80;
     private static final int CAMERA_SHAKE_END_TICK = 64;
     private static final int CUSTOM_THEME_TICK = 84;
@@ -120,8 +125,12 @@ public final class TimeEraseFractureEffect {
     private static final List<GroundCrack> GROUND_CRACKS = new ArrayList<>(1200);
     private static final List<Rock> ROCKS =
             new ArrayList<>(BIG_ROCK_COUNT + MEDIUM_ROCK_COUNT + SMALL_ROCK_COUNT);
-    private static final List<GroundFragment> GROUND_FRAGMENTS =
-            new ArrayList<>(BIG_ROCK_COUNT + MEDIUM_ROCK_COUNT + SMALL_ROCK_COUNT);
+    // The 36 primary large slabs retain their existing placement and orientation.
+    private static final List<GroundFragment> GROUND_FRAGMENTS = new ArrayList<>(36);
+    // Secondary pieces are born from each slab, then each medium piece produces
+    // two smaller chips. They never use an independent world-radius scatter.
+    private static final List<GroundFragment> MEDIUM_GROUND_FRAGMENTS = new ArrayList<>(108);
+    private static final List<GroundFragment> SMALL_GROUND_FRAGMENTS = new ArrayList<>(216);
     // Generated meshes are immutable after creation and reused by seed.
     private static final Map<Long, RockMesh> ROCK_MESH_CACHE = new HashMap<>(128);
     private static final Map<Integer, PredictionSmoother> FUTURE_PREDICTIONS = new HashMap<>(64);
@@ -177,6 +186,8 @@ public final class TimeEraseFractureEffect {
                 ROCKS.clear();
                 GROUND_CRACKS.clear();
                 GROUND_FRAGMENTS.clear();
+                MEDIUM_GROUND_FRAGMENTS.clear();
+                SMALL_GROUND_FRAGMENTS.clear();
                 WORLD_CRACK_SEGMENTS.clear();
                 crackNetworkCreated = false;
                 groundCracksCreated = false;
@@ -604,12 +615,10 @@ public final class TimeEraseFractureEffect {
         if (!effectActive || !ClientUtil.isUsingTimeErase || !ClientUtil.renderTimeErase()) return;
         float time = elapsedTicks + partialTick;
         if (time < FRAGMENT_REVEAL_TICK || time >= FRAGMENT_END_TICK
-                || GROUND_FRAGMENTS.isEmpty()) return;
-        float alpha = time < FRAGMENT_FADE_START_TICK ? 1.0F
-                : Math.max(0.0F, Math.min(1.0F,
-                    (FRAGMENT_END_TICK - time)
-                        / (float) (FRAGMENT_END_TICK - FRAGMENT_FADE_START_TICK)));
-        renderGroundFragments(poseStack, buffer, new View(camera), time, alpha);
+                || (GROUND_FRAGMENTS.isEmpty()
+                    && MEDIUM_GROUND_FRAGMENTS.isEmpty()
+                    && SMALL_GROUND_FRAGMENTS.isEmpty())) return;
+        renderGroundFragments(poseStack, buffer, new View(camera), time);
     }
 
     /**
@@ -625,8 +634,11 @@ public final class TimeEraseFractureEffect {
                 ^ 0x4B435F3344465247L;
         Random random = new Random(seed);
 
-        // Only large fractured chunks remain; medium and small tiers are deliberately disabled.
+        // Keep the 36 existing large slab anchors exactly as generated before.
+        // Medium and small fragments are child pieces of those slabs, not new
+        // independently placed rocks around the player.
         createGroundFragmentTier(level, random, 36, 0);
+        createSecondaryGroundFragments(random);
     }
 
     private static void createGroundFragmentTier(ClientLevel level, Random random,
@@ -784,6 +796,75 @@ public final class TimeEraseFractureEffect {
         }
     }
 
+    private static void createSecondaryGroundFragments(Random random) {
+        MEDIUM_GROUND_FRAGMENTS.clear();
+        SMALL_GROUND_FRAGMENTS.clear();
+
+        for (GroundFragment large : GROUND_FRAGMENTS) {
+            // Three medium pieces break out of each of the 36 large slabs.
+            for (int piece = 0; piece < 3; piece++) {
+                float angle = random.nextFloat() * (float) (Math.PI * 2.0D);
+                float radius = large.footprint * (0.14F + random.nextFloat() * 0.24F);
+                float mediumX = large.x + (float) Math.cos(angle) * radius;
+                float mediumZ = large.z + (float) Math.sin(angle) * radius;
+                float mediumY = large.y + (random.nextFloat() - 0.42F) * large.scale * 0.18F;
+                float mediumScale = 0.62F + random.nextFloat() * 0.24F;
+                float mediumYaw = random.nextFloat() * 360.0F;
+                float mediumPitch = randomSignedFragmentTilt(random);
+                float mediumRoll = randomSignedFragmentTilt(random);
+                float mediumPhase = random.nextFloat() * (float) (Math.PI * 2.0D);
+                int mediumSpawn = LARGE_TO_MEDIUM_START_TICK + random.nextInt(5);
+                float mediumSpeed = 0.12F + random.nextFloat() * 0.16F;
+                float mediumDriftX = (float) Math.cos(angle) * mediumSpeed;
+                float mediumDriftZ = (float) Math.sin(angle) * mediumSpeed;
+                float mediumDriftY = 0.035F + random.nextFloat() * 0.075F;
+
+                GroundFragment medium = new GroundFragment(
+                        mediumX, mediumY, mediumZ,
+                        mediumScale, mediumYaw, mediumPitch, mediumRoll,
+                        mediumPhase, 0.004F + random.nextFloat() * 0.006F,
+                        mediumScale * 1.38F, large.material,
+                        createRockMesh(new Random(random.nextLong()), 1),
+                        mediumSpawn, mediumDriftX, mediumDriftY, mediumDriftZ,
+                        (random.nextFloat() - 0.5F) * 58.0F,
+                        (random.nextFloat() - 0.5F) * 42.0F,
+                        (random.nextFloat() - 0.5F) * 42.0F
+                );
+                MEDIUM_GROUND_FRAGMENTS.add(medium);
+
+                // Each medium chunk turns into two individually shaped small chips.
+                for (int chip = 0; chip < 2; chip++) {
+                    float chipAngle = random.nextFloat() * (float) (Math.PI * 2.0D);
+                    float chipRadius = medium.footprint * (0.18F + random.nextFloat() * 0.34F);
+                    float chipX = medium.x + (float) Math.cos(chipAngle) * chipRadius;
+                    float chipZ = medium.z + (float) Math.sin(chipAngle) * chipRadius;
+                    float chipY = medium.y + (random.nextFloat() - 0.40F) * medium.scale * 0.20F;
+                    float chipScale = 0.24F + random.nextFloat() * 0.15F;
+                    float chipSpeed = 0.34F + random.nextFloat() * 0.34F;
+                    int chipSpawn = MEDIUM_TO_SMALL_START_TICK + random.nextInt(4);
+                    SMALL_GROUND_FRAGMENTS.add(new GroundFragment(
+                            chipX, chipY, chipZ,
+                            chipScale,
+                            random.nextFloat() * 360.0F,
+                            randomSignedFragmentTilt(random),
+                            randomSignedFragmentTilt(random),
+                            random.nextFloat() * (float) (Math.PI * 2.0D),
+                            0.002F + random.nextFloat() * 0.004F,
+                            chipScale * 1.38F, medium.material,
+                            createRockMesh(new Random(random.nextLong()), 2),
+                            chipSpawn,
+                            (float) Math.cos(chipAngle) * chipSpeed,
+                            0.045F + random.nextFloat() * 0.09F,
+                            (float) Math.sin(chipAngle) * chipSpeed,
+                            (random.nextFloat() - 0.5F) * 92.0F,
+                            (random.nextFloat() - 0.5F) * 78.0F,
+                            (random.nextFloat() - 0.5F) * 78.0F
+                    ));
+                }
+            }
+        }
+    }
+
     private static float randomSignedFragmentTilt(Random random) {
         float magnitude = random.nextFloat() < 0.76F
                 ? 9.0F + random.nextFloat() * 18.0F
@@ -809,114 +890,159 @@ public final class TimeEraseFractureEffect {
         return Blocks.STONE.defaultBlockState();
     }
 
+    private static float fragmentSmoothStep(float time, float start, float end) {
+        float progress = Math.max(0.0F, Math.min(1.0F, (time - start) / Math.max(0.001F, end - start)));
+        return progress * progress * (3.0F - 2.0F * progress);
+    }
+
     private static void renderGroundFragments(PoseStack poseStack,
                                               MultiBufferSource.BufferSource buffer,
-                                              View camera, float time, float alpha) {
-        Minecraft minecraft = Minecraft.getInstance();
-        int alphaByte = (int) (Math.max(0.0F, Math.min(1.0F, alpha)) * 255.0F);
-        if (alphaByte <= 0) return;
-
+                                              View camera, float time) {
         VertexConsumer consumer = buffer.getBuffer(ROCK_RENDER_TYPE);
-        float maxDistanceSquared = (RADIUS + 3.0F) * (RADIUS + 3.0F);
 
+        // The large slabs show their real recessed 3D fracture grooves immediately
+        // at the white flash, then break down over 0.80 seconds.
+        float largeBreak = fragmentSmoothStep(
+                time, LARGE_TO_MEDIUM_START_TICK, LARGE_TO_MEDIUM_END_TICK);
         for (GroundFragment fragment : GROUND_FRAGMENTS) {
-            double dx = fragment.x - camera.x;
-            double dy = fragment.y - camera.y;
-            double dz = fragment.z - camera.z;
-            if (dx * dx + dy * dy + dz * dz > maxDistanceSquared) continue;
-
-            TextureAtlasSprite sprite = minecraft.getBlockRenderer()
-                    .getBlockModelShaper()
-                    .getBlockModel(fragment.material)
-                    .getParticleIcon();
-            if (sprite == null) {
-                sprite = minecraft.getBlockRenderer()
-                        .getBlockModelShaper()
-                        .getBlockModel(Blocks.STONE.defaultBlockState())
-                        .getParticleIcon();
-            }
-            if (sprite == null) continue;
-
-            float hover = (float) Math.sin(time * 0.052F + fragment.hoverPhase)
-                    * fragment.hoverAmplitude;
-            poseStack.pushPose();
-            try {
-                poseStack.translate(
-                        fragment.x - camera.x,
-                        fragment.y + hover - camera.y,
-                        fragment.z - camera.z);
-                poseStack.mulPose(Axis.YP.rotationDegrees(fragment.yaw));
-                poseStack.mulPose(Axis.XP.rotationDegrees(fragment.pitch));
-                poseStack.mulPose(Axis.ZP.rotationDegrees(fragment.roll));
-                poseStack.scale(fragment.scale, fragment.scale, fragment.scale);
-
-                Matrix4f matrix = poseStack.last().pose();
-                org.joml.Matrix3f normalMatrix = poseStack.last().normal();
-                float meshCenterX = 0.0F;
-                float meshCenterY = 0.0F;
-                float meshCenterZ = 0.0F;
-                for (float[] vertex : fragment.mesh.vertices) {
-                    meshCenterX += vertex[0];
-                    meshCenterY += vertex[1];
-                    meshCenterZ += vertex[2];
-                }
-                meshCenterX /= fragment.mesh.vertices.length;
-                meshCenterY /= fragment.mesh.vertices.length;
-                meshCenterZ /= fragment.mesh.vertices.length;
-
-                for (int faceIndex = 0; faceIndex < fragment.mesh.faces.length; faceIndex++) {
-                    int[] face = fragment.mesh.faces[faceIndex];
-                    float[] a = fragment.mesh.vertices[face[0]];
-                    float[] b = fragment.mesh.vertices[face[1]];
-                    float[] c = fragment.mesh.vertices[face[2]];
-
-                    float ux = b[0] - a[0];
-                    float uy = b[1] - a[1];
-                    float uz = b[2] - a[2];
-                    float vx = c[0] - a[0];
-                    float vy = c[1] - a[1];
-                    float vz = c[2] - a[2];
-                    float nx = uy * vz - uz * vy;
-                    float ny = uz * vx - ux * vz;
-                    float nz = ux * vy - uy * vx;
-                    float normalLength = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
-                    if (normalLength < 1.0E-5F) continue;
-                    nx /= normalLength;
-                    ny /= normalLength;
-                    nz /= normalLength;
-
-                    float faceCenterX = (a[0] + b[0] + c[0]) / 3.0F - meshCenterX;
-                    float faceCenterY = (a[1] + b[1] + c[1]) / 3.0F - meshCenterY;
-                    float faceCenterZ = (a[2] + b[2] + c[2]) / 3.0F - meshCenterZ;
-                    if (nx * faceCenterX + ny * faceCenterY + nz * faceCenterZ < 0.0F) {
-                        float[] swap = b;
-                        b = c;
-                        c = swap;
-                        nx = -nx;
-                        ny = -ny;
-                        nz = -nz;
-                    }
-
-                    float diffuse = Math.max(0.0F, nx * -0.38F + ny * 0.84F + nz * 0.38F);
-                    float shade = 0.22F + diffuse * 0.78F;
-                    float variation = 0.76F
-                            + ((face[0] * 17 + face[1] * 11 + face[2] * 7) & 15) * 0.018F;
-                    int color = (int) (238.0F * Math.min(1.0F, shade * variation));
-
-                    emitGroundFragmentTriangle(consumer, matrix, normalMatrix, sprite,
-                            a, b, c, color, alphaByte, nx, ny, nz);
-                }
-
-                for (RockCrack crack : fragment.mesh.cracks) {
-                    emitRockCrack(consumer, matrix, normalMatrix, sprite, crack, alphaByte);
-                }
-            } finally {
-                poseStack.popPose();
-            }
+            renderGroundFragment(poseStack, consumer, camera, fragment, time,
+                    1.0F - largeBreak, 1.0F - largeBreak * 0.10F);
         }
 
-        // emitRockTriangle writes degenerate quads as required by entityTranslucent.
+        // Medium chunks appear from their parent slab edges and crumble faster.
+        float mediumBreak = fragmentSmoothStep(
+                time, MEDIUM_TO_SMALL_START_TICK, MEDIUM_TO_SMALL_END_TICK);
+        for (GroundFragment fragment : MEDIUM_GROUND_FRAGMENTS) {
+            if (time < fragment.spawnTick) continue;
+            float appear = fragmentSmoothStep(time, fragment.spawnTick, fragment.spawnTick + 2.3F);
+            float alpha = appear * (1.0F - mediumBreak);
+            float scale = (0.80F + 0.20F * appear) * (1.0F - 0.14F * mediumBreak);
+            renderGroundFragment(poseStack, consumer, camera, fragment, time, alpha, scale);
+        }
+
+        // Small chips are the final stage; they drift only slightly before fading
+        // completely by the end of the four-second activation sound.
+        float chipFade = fragmentSmoothStep(time, MEDIUM_TO_SMALL_END_TICK, FRAGMENT_END_TICK);
+        for (GroundFragment fragment : SMALL_GROUND_FRAGMENTS) {
+            if (time < fragment.spawnTick) continue;
+            float appear = fragmentSmoothStep(time, fragment.spawnTick, fragment.spawnTick + 2.0F);
+            float alpha = appear * (1.0F - chipFade);
+            float scale = (0.76F + 0.24F * appear) * (1.0F - 0.42F * chipFade);
+            renderGroundFragment(poseStack, consumer, camera, fragment, time, alpha, scale);
+        }
+
         buffer.endBatch(ROCK_RENDER_TYPE);
+    }
+
+    private static void renderGroundFragment(PoseStack poseStack, VertexConsumer consumer,
+                                             View camera, GroundFragment fragment,
+                                             float time, float alpha, float scaleMultiplier) {
+        int alphaByte = (int) (Math.max(0.0F, Math.min(1.0F, alpha)) * 255.0F);
+        if (alphaByte <= 0 || scaleMultiplier <= 0.001F) return;
+
+        double dx = fragment.x - camera.x;
+        double dy = fragment.y - camera.y;
+        double dz = fragment.z - camera.z;
+        float maxDistance = RADIUS + 4.0F;
+        if (dx * dx + dy * dy + dz * dz > maxDistance * maxDistance) return;
+
+        Minecraft minecraft = Minecraft.getInstance();
+        TextureAtlasSprite sprite = minecraft.getBlockRenderer()
+                .getBlockModelShaper()
+                .getBlockModel(fragment.material)
+                .getParticleIcon();
+        if (sprite == null) {
+            sprite = minecraft.getBlockRenderer()
+                    .getBlockModelShaper()
+                    .getBlockModel(Blocks.STONE.defaultBlockState())
+                    .getParticleIcon();
+        }
+        if (sprite == null) return;
+
+        float ageSeconds = Math.max(0.0F, time - fragment.spawnTick) * 0.05F;
+        double driftX = fragment.driftX * ageSeconds;
+        double driftY = fragment.driftY * ageSeconds - 0.045D * ageSeconds * ageSeconds;
+        double driftZ = fragment.driftZ * ageSeconds;
+        float hover = (float) Math.sin(time * 0.052F + fragment.hoverPhase)
+                * fragment.hoverAmplitude;
+
+        poseStack.pushPose();
+        try {
+            poseStack.translate(
+                    fragment.x + driftX - camera.x,
+                    fragment.y + driftY + hover - camera.y,
+                    fragment.z + driftZ - camera.z);
+            poseStack.mulPose(Axis.YP.rotationDegrees(
+                    fragment.yaw + fragment.yawDrift * ageSeconds));
+            poseStack.mulPose(Axis.XP.rotationDegrees(
+                    fragment.pitch + fragment.pitchDrift * ageSeconds));
+            poseStack.mulPose(Axis.ZP.rotationDegrees(
+                    fragment.roll + fragment.rollDrift * ageSeconds));
+            float finalScale = fragment.scale * scaleMultiplier;
+            poseStack.scale(finalScale, finalScale, finalScale);
+
+            Matrix4f matrix = poseStack.last().pose();
+            org.joml.Matrix3f normalMatrix = poseStack.last().normal();
+            float meshCenterX = 0.0F;
+            float meshCenterY = 0.0F;
+            float meshCenterZ = 0.0F;
+            for (float[] vertex : fragment.mesh.vertices) {
+                meshCenterX += vertex[0];
+                meshCenterY += vertex[1];
+                meshCenterZ += vertex[2];
+            }
+            meshCenterX /= fragment.mesh.vertices.length;
+            meshCenterY /= fragment.mesh.vertices.length;
+            meshCenterZ /= fragment.mesh.vertices.length;
+
+            for (int[] face : fragment.mesh.faces) {
+                float[] a = fragment.mesh.vertices[face[0]];
+                float[] b = fragment.mesh.vertices[face[1]];
+                float[] c = fragment.mesh.vertices[face[2]];
+
+                float ux = b[0] - a[0];
+                float uy = b[1] - a[1];
+                float uz = b[2] - a[2];
+                float vx = c[0] - a[0];
+                float vy = c[1] - a[1];
+                float vz = c[2] - a[2];
+                float nx = uy * vz - uz * vy;
+                float ny = uz * vx - ux * vz;
+                float nz = ux * vy - uy * vx;
+                float normalLength = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+                if (normalLength < 1.0E-5F) continue;
+                nx /= normalLength;
+                ny /= normalLength;
+                nz /= normalLength;
+
+                float faceCenterX = (a[0] + b[0] + c[0]) / 3.0F - meshCenterX;
+                float faceCenterY = (a[1] + b[1] + c[1]) / 3.0F - meshCenterY;
+                float faceCenterZ = (a[2] + b[2] + c[2]) / 3.0F - meshCenterZ;
+                if (nx * faceCenterX + ny * faceCenterY + nz * faceCenterZ < 0.0F) {
+                    float[] swap = b;
+                    b = c;
+                    c = swap;
+                    nx = -nx;
+                    ny = -ny;
+                    nz = -nz;
+                }
+
+                float diffuse = Math.max(0.0F, nx * -0.38F + ny * 0.84F + nz * 0.38F);
+                float shade = 0.22F + diffuse * 0.78F;
+                float variation = 0.76F
+                        + ((face[0] * 17 + face[1] * 11 + face[2] * 7) & 15) * 0.018F;
+                int color = (int) (238.0F * Math.min(1.0F, shade * variation));
+
+                emitGroundFragmentTriangle(consumer, matrix, normalMatrix, sprite,
+                        a, b, c, color, alphaByte, nx, ny, nz);
+            }
+
+            for (RockCrack crack : fragment.mesh.cracks) {
+                emitRockCrack(consumer, matrix, normalMatrix, sprite, crack, alphaByte);
+            }
+        } finally {
+            poseStack.popPose();
+        }
     }
 
     /**
@@ -1978,7 +2104,7 @@ public final class TimeEraseFractureEffect {
      */
     private static RockDentGeometry createHammerDamage(Random random, float[][] vertices,
                                                          int[][] faces, int sizeClass) {
-        float chance = sizeClass == 0 ? 0.46F : sizeClass == 1 ? 0.29F : 0.0F;
+        float chance = sizeClass == 0 ? 1.0F : sizeClass == 1 ? 0.62F : 0.0F;
         if (random.nextFloat() >= chance || faces.length == 0) {
             return new RockDentGeometry(vertices, faces, new RockCrack[0]);
         }
@@ -2706,11 +2832,25 @@ public final class TimeEraseFractureEffect {
         final float hoverPhase, hoverAmplitude, footprint;
         final BlockState material;
         final RockMesh mesh;
+        final int spawnTick;
+        final float driftX, driftY, driftZ;
+        final float yawDrift, pitchDrift, rollDrift;
 
         GroundFragment(float x, float y, float z,
                        float scale, float yaw, float pitch, float roll,
                        float hoverPhase, float hoverAmplitude, float footprint,
                        BlockState material, RockMesh mesh) {
+            this(x, y, z, scale, yaw, pitch, roll, hoverPhase, hoverAmplitude,
+                    footprint, material, mesh, FRAGMENT_REVEAL_TICK,
+                    0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F);
+        }
+
+        GroundFragment(float x, float y, float z,
+                       float scale, float yaw, float pitch, float roll,
+                       float hoverPhase, float hoverAmplitude, float footprint,
+                       BlockState material, RockMesh mesh, int spawnTick,
+                       float driftX, float driftY, float driftZ,
+                       float yawDrift, float pitchDrift, float rollDrift) {
             this.x = x;
             this.y = y;
             this.z = z;
@@ -2723,6 +2863,13 @@ public final class TimeEraseFractureEffect {
             this.footprint = footprint;
             this.material = material;
             this.mesh = mesh;
+            this.spawnTick = spawnTick;
+            this.driftX = driftX;
+            this.driftY = driftY;
+            this.driftZ = driftZ;
+            this.yawDrift = yawDrift;
+            this.pitchDrift = pitchDrift;
+            this.rollDrift = rollDrift;
         }
     }
 

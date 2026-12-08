@@ -339,8 +339,8 @@ def update_source_once(path, old, new, label):
         raise SystemExit(f"{label}: expected one anchor, found {count}")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
 
-# Hide all standard particles during Time Erase. Our 3D rock fragments are drawn
-# directly by TimeEraseFractureEffect and do not pass through ParticleEngine.
+# Hide every standard particle during Time Erase, including vanilla XP pickup
+# and potion/smoke effects. Custom 3D debris is drawn by its own mesh renderer.
 particle_engine = root / "common/src/main/java/net/hydra/jojomod/mixin/time_stop/TimeStopParticleEngine.java"
 update_source_once(
     particle_engine,
@@ -349,24 +349,26 @@ update_source_once(
 import net.hydra.jojomod.client.TimeEraseFractureEffect;""",
     "import the Time Erase particle visibility filter"
 )
-update_source_once(
-    particle_engine,
-    """    private void doNotDeltaTickParticlesWhenTimeIsStopped(PoseStack $0, MultiBufferSource.BufferSource $1, LightTexture $2, Camera $3, float $4, CallbackInfo ci) {
-        if (!ClientUtil.canSilverChariotControlModeSeeParticles()) {""",
-    """    private void doNotDeltaTickParticlesWhenTimeIsStopped(PoseStack $0, MultiBufferSource.BufferSource $1, LightTexture $2, Camera $3, float $4, CallbackInfo ci) {
-        if (TimeEraseFractureEffect.shouldHideWorldObjects()) {
+particle_source = particle_engine.read_text(encoding="utf-8")
+particle_anchor = "        if (!ClientUtil.canSilverChariotControlModeSeeParticles()) {"
+if particle_source.count(particle_anchor) != 1:
+    raise SystemExit("Time Erase particle filter: expected one unique ParticleEngine render anchor")
+particle_source = particle_source.replace(
+    particle_anchor,
+    """        if (TimeEraseFractureEffect.shouldHideWorldObjects()) {
             ci.cancel();
             return;
         }
-        if (!ClientUtil.canSilverChariotControlModeSeeParticles()) {""",
-    "hide all standard particles during Time Erase"
+""" + particle_anchor,
+    1
 )
+particle_engine.write_text(particle_source, encoding="utf-8")
 
 mixin_config = root / "common/src/main/resources/roundabout.mixins.json"
 update_source_once(
     mixin_config,
     '    "ZLevelRenderer",',
-    '    "ZLevelRenderer",\\n    "TimeEraseBlockRenderDispatcher",',
+    '    "ZLevelRenderer",'+chr(10)+'    "TimeEraseBlockRenderDispatcher",',
     "register Time Erase block visibility mixin"
 )
 

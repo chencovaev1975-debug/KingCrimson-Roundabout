@@ -317,22 +317,51 @@ replace_once(
         roundabout$renderAnubisMemory($$1);""",
     "apply vertical Time Erase camera shake"
 )
+# Render the custom meshes inside the late camera-relative world pass.
+# At renderLevel TAIL the camera rotation has already been popped from poseStack,
+# so world-relative fragment vertices are projected in the wrong coordinate space.
+# Draw before the second endLastBatch flush, while the camera transform is still active.
+replace_once(
+    renderer,
+    """            this.roundabout$renderStringOnPlayer(player, $10, $11, $12, partialTick, $0, (MultiBufferSource) $20);
+        }
+    }
+
+    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
+            at = @At(value = "TAIL"))""",
+    """            this.roundabout$renderStringOnPlayer(player, $10, $11, $12, partialTick, $0, (MultiBufferSource) $20);
+        }
+    }
+
+    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;endLastBatch()V", ordinal = 1, shift = At.Shift.BEFORE))
+    private void roundabout$renderTimeEraseDebris(PoseStack poseStack, float partialTick, long $2, boolean $3,
+                                                   Camera camera, GameRenderer gameRenderer, LightTexture lightTexture,
+                                                   Matrix4f matrix, CallbackInfo ci) {
+        TimeEraseFractureEffect.render(poseStack, this.renderBuffers.bufferSource(), camera, partialTick);
+    }
+
+    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
+            at = @At(value = "TAIL"))""",
+    "render debris before the second endLastBatch with camera transform active"
+)
 replace_once(
     renderer,
     """        RenderCallbackRegistry.roundabout$LEVEL_RENDER_FINISH(partialTick);
+        $0.pushPose();
+        try {
+            TimeEraseFractureEffect.render($0, this.renderBuffers.bufferSource(), $4, partialTick);
+        } finally {
+            $0.popPose();
+        }
+        TimeEraseFractureEffect.removeCameraShake($0);
 
     }""",
     """        RenderCallbackRegistry.roundabout$LEVEL_RENDER_FINISH(partialTick);
-        $$0.pushPose();
-        try {
-            TimeEraseFractureEffect.render($$0, this.renderBuffers.bufferSource(), $$4, partialTick);
-        } finally {
-            $$0.popPose();
-        }
-        TimeEraseFractureEffect.removeCameraShake($$0);
+        TimeEraseFractureEffect.removeCameraShake($0);
 
     }""",
-    "render debris at renderLevel TAIL and restore camera pose"
+    "restore camera shake after world rendering"
 )
 
 

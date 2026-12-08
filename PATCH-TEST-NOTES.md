@@ -13,7 +13,7 @@
 
 ## Why the large slabs were not visible
 
-The previous custom mesh pass was injected at an intermediate `renderLevel` `endLastBatch` ordinal. That is not the final world-render boundary; later vanilla/other-mod rendering could still draw over the fragments. The mesh cascade is now rendered from the existing `renderLevel` TAIL hook, after ordinary terrain, entity and particle passes.
+A regression in the previous patch moved mesh rendering to the `renderLevel` TAIL hook. By that point Minecraft has already popped the camera-rotation transform from the incoming pose stack, while the fragment renderer still supplies camera-relative world coordinates. The render call could therefore compile and execute without producing visible geometry. The renderer is now called before the second `endLastBatch` flush, while the camera transform is still active. The TAIL hook only restores the camera-shake translation. No fragment coordinates, ring radii, count or placement logic are changed.
 
 The previous fragment culling used a three-dimensional camera distance. Because placement is already limited to a 30-block horizontal radius, a vertical height difference could incorrectly cull otherwise valid pieces. The renderer now checks the horizontal radius only. The 36 large slab positions, radii, and existing placement algorithm are unchanged.
 

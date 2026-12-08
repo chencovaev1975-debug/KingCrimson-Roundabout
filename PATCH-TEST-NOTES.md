@@ -2,13 +2,16 @@
 
 ## Scope
 
-- Only debris placement, debris motion, staged crumble timing and camera-shake duration are changed.
+- Only debris placement, live camera-space culling, debris motion, staged crumble timing and camera-shake duration are changed.
 - The pink transition, Stand/character visuals, aura, sound routing, 1.60 s ground-crack start and world-hide timing are left untouched.
 
 ## Shape and placement
 
 - Large pieces are generated from exposed ground columns within a 13-block radius.
-- A 5-block near-player clearance and a camera-forward exclusion corridor prevent large boulders from spawning directly around the player or directly in front of the current view.
+- Initial sampling avoids the 5-block near-player ring and a camera-facing corridor at activation.
+- Rendering now rechecks every fragment against the **live camera position and yaw every frame**. This stays correct when the player turns after activation.
+- The runtime keep-out uses each fragment's estimated mesh radius, not just its center point: fragments are hidden if they are too close to the camera or if the outer edge would intrude into a 32-degree central forward corridor.
+- This live filter applies to large boulders and their medium/small child fragments, including children while they are moving.
 - Each large boulder uses its actual lowest mesh vertex to calculate the world Y position, so its bottom rests on the sampled surface instead of being placed at an approximate floating height.
 - Large boulders no longer receive artificial lift or hover motion before the crumble.
 - Large pieces remain irregular volumetric 3D boulders with substantial width, height and depth; they are not thin plates.

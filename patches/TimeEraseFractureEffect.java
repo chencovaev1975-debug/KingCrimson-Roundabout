@@ -138,8 +138,6 @@ public final class TimeEraseFractureEffect {
     private static boolean previousAbilityActive;
     private static boolean effectActive;
     private static boolean customThemePlayed;
-    private static boolean shatterSoundPlayed;
-    private static boolean playingScheduledActivationSound;
     private static boolean rocksCreated;
     private static boolean groundCracksCreated;
     private static boolean crackNetworkCreated;
@@ -181,8 +179,6 @@ public final class TimeEraseFractureEffect {
                 stopTheme();
                 restoreWorldAudio();
                 effectActive = false;
-                shatterSoundPlayed = false;
-                playingScheduledActivationSound = false;
                 BLOCKS.clear();
                 GROUND_ANCHORS.clear();
                 ROCKS.clear();
@@ -198,18 +194,6 @@ public final class TimeEraseFractureEffect {
                 FUTURE_PARTICLE_TIMES.clear();
             } else {
                 elapsedTicks++;
-
-                // Play the original activation recording on the same client tick as the flash.
-                if (!shatterSoundPlayed && elapsedTicks >= FRAGMENT_REVEAL_TICK) {
-                    shatterSoundPlayed = true;
-                    playingScheduledActivationSound = true;
-                    try {
-                        Minecraft.getInstance().getSoundManager().play(
-                                SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_FULL_EVENT, 1.0F));
-                    } finally {
-                        playingScheduledActivationSound = false;
-                    }
-                }
 
                 // Keep the established Diavolo theme start/stop timing.
                 if (abilityActive && !customThemePlayed && elapsedTicks >= CUSTOM_THEME_TICK) {
@@ -243,8 +227,6 @@ public final class TimeEraseFractureEffect {
         elapsedTicks = 0;
         effectStartNanos = System.nanoTime();
         effectActive = true;
-        shatterSoundPlayed = false;
-        playingScheduledActivationSound = false;
         createGroundFragments(level, player);
         customThemePlayed = false;
         rocksCreated = false;
@@ -276,8 +258,6 @@ public final class TimeEraseFractureEffect {
         previousAbilityActive = false;
         effectActive = false;
         customThemePlayed = false;
-        shatterSoundPlayed = false;
-        playingScheduledActivationSound = false;
         rocksCreated = false;
         groundCracksCreated = false;
         groundCrackBuildIndex = 0;
@@ -404,18 +384,6 @@ public final class TimeEraseFractureEffect {
      */
     public static SoundInstance routeTimeEraseSound(SoundInstance sound) {
         if (sound == null) return null;
-        if (sound.getLocation().equals(ModSounds.TIME_ERASE_FULL_ID)
-                && !playingScheduledActivationSound) {
-            LocalPlayer player = Minecraft.getInstance().player;
-            if (player != null) {
-                double dx = sound.getX() - player.getX();
-                double dy = sound.getY() - (player.getY() + player.getBbHeight() * 0.5D);
-                double dz = sound.getZ() - player.getZ();
-                boolean localActivation = effectActive || ClientUtil.isUsingTimeErase
-                        || dx * dx + dy * dy + dz * dz <= 9.0D;
-                if (localActivation) return null;
-            }
-        }
         if (!worldAudioMuted && !ClientUtil.isUsingTimeErase) return sound;
         if (!isAllowedTimeEraseSound(sound)) return null;
         if (sound.getSource() == SoundSource.MASTER) return sound;

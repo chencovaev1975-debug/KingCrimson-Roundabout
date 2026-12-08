@@ -18,6 +18,7 @@ Personal modified Roundabout build for Minecraft Java 1.20.1 / Fabric. Based on 
 - Debris uses an opaque, double-sided cutout render type and is drawn after the main terrain pass, not before it.
 - Roundabout's legacy whole-block terrain fragments are suppressed during Time Erase, so beds and other recognisable block models cannot linger in the void.
 - Dropped item entities and chest/ender-chest block-entity models are hidden for the same scene window; living entities and their red future projections remain visible.
+- The 36 large 3D slabs use three staggered radial rings (near, middle and outer) for reliable all-side coverage, with per-piece scale, shape and 3-axis tilt variation.
 - The geometry is client-side only: no block states, collision, entities, or server world state are modified.
 - The existing screen-space neon transition is retained unchanged.
 - Existing red future-position projections, smoothing, body offset, and subtle residue remain enabled.

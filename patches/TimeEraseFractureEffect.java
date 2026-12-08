@@ -631,6 +631,17 @@ public final class TimeEraseFractureEffect {
 
     private static void createGroundFragmentTier(ClientLevel level, Random random,
                                                   int count, int sizeClass) {
+        // Spread the 36 large slabs through three deliberately spaced rings.
+        // This keeps fragments on every side of the player and avoids relying on
+        // a single unrestricted random scatter that can leave the near view empty.
+        int innerCount = Math.max(1, count / 6);
+        int middleCount = Math.max(1, count / 3);
+        float[] ringRadii = sizeClass == 0
+                ? new float[] {5.5F, 14.0F, 24.5F}
+                : new float[] {4.0F, 9.5F, 16.0F};
+
+        float baseAngle = random.nextFloat() * (float) (Math.PI * 2.0D);
+
         for (int index = 0; index < count; index++) {
             float scale;
             if (sizeClass == 0) {
@@ -642,9 +653,50 @@ public final class TimeEraseFractureEffect {
             }
 
             float footprint = scale * (sizeClass == 0 ? 1.48F : 1.38F);
+
+            int ringIndex;
+            int ringPosition;
+            int ringCount;
+            if (index < innerCount) {
+                ringIndex = 0;
+                ringPosition = index;
+                ringCount = innerCount;
+            } else if (index < innerCount + middleCount) {
+                ringIndex = 1;
+                ringPosition = index - innerCount;
+                ringCount = middleCount;
+            } else {
+                ringIndex = 2;
+                ringPosition = index - innerCount - middleCount;
+                ringCount = count - innerCount - middleCount;
+            }
+
+            float ringOffset = ringIndex == 0 ? 0.0F
+                    : (float) Math.PI / ringCount;
+            float targetAngle = baseAngle + ringOffset
+                    + (float) (Math.PI * 2.0D * ringPosition / ringCount);
+            double targetRadius = ringRadii[ringIndex];
+
+            boolean placed = false;
             for (int attempt = 0; attempt < 1900; attempt++) {
-                float angle = random.nextFloat() * (float) (Math.PI * 2.0D);
-                double radius = 0.85D + Math.sqrt(random.nextDouble()) * (RADIUS - 1.7D);
+                float angle;
+                double radius;
+                if (attempt < 160) {
+                    // Small independent jitter prevents a mechanical-looking
+                    // arrangement while preserving the deliberately even coverage.
+                    float angleJitter = (random.nextFloat() - 0.5F)
+                            * (0.12F + attempt * 0.0012F);
+                    double radiusJitter = (random.nextDouble() - 0.5D)
+                            * (0.8D + attempt * 0.012D);
+                    angle = targetAngle + angleJitter;
+                    radius = targetRadius + radiusJitter;
+                } else {
+                    // If the ideal anchor lies in an unloaded or unsuitable
+                    // column, search the full field without reducing the 36-piece goal.
+                    angle = random.nextFloat() * (float) (Math.PI * 2.0D);
+                    radius = 3.0D + Math.sqrt(random.nextDouble()) * (RADIUS - 3.5D);
+                }
+
                 double worldX = centerX + Math.cos(angle) * radius;
                 double worldZ = centerZ + Math.sin(angle) * radius;
                 int blockX = (int) Math.floor(worldX);
@@ -653,15 +705,11 @@ public final class TimeEraseFractureEffect {
                         Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
                 if (groundY <= level.getMinBuildHeight()) continue;
 
-                // Relax spacing only after many failed samples; no fragment should intersect a neighbour.
-                float spacingRelax = attempt < 700 ? 1.0F
-                        : attempt < 1300 ? 0.86F : 0.72F;
                 boolean separated = true;
                 for (GroundFragment other : GROUND_FRAGMENTS) {
                     double dx = worldX - other.x;
                     double dz = worldZ - other.z;
-                    float minimumDistance = (footprint + other.footprint)
-                            * 0.82F * spacingRelax;
+                    float minimumDistance = (footprint + other.footprint) * 0.86F;
                     if (dx * dx + dz * dz < minimumDistance * minimumDistance) {
                         separated = false;
                         break;
@@ -672,8 +720,9 @@ public final class TimeEraseFractureEffect {
                 BlockState material = sampleFragmentMaterial(level, blockX, groundY, blockZ);
                 RockMesh mesh = createRockMesh(new Random(random.nextLong()), sizeClass);
 
-                // The average centre remains near the terrain. Independent pitch/roll
-                // makes one edge bite downward while another edge lifts above the ground.
+                // Keep the slab bodies partly embedded. Each one has its own
+                // independent pitch and roll, so opposite edges bite into/lift
+                // from the ground rather than all lying on a flat plane.
                 float worldY = groundY + 0.16F + scale * 0.14F;
                 float yaw = random.nextFloat() * 360.0F;
                 float pitch = randomSignedFragmentTilt(random);
@@ -685,7 +734,52 @@ public final class TimeEraseFractureEffect {
                         (float) worldX, worldY, (float) worldZ,
                         scale, yaw, pitch, roll, hoverPhase, hoverAmplitude,
                         footprint, material, mesh));
+                placed = true;
                 break;
+            }
+
+            // Do not silently return fewer rocks because one ring anchor failed.
+            // If all loaded terrain candidates are exhausted, the last-resort
+            // search places the remaining unique mesh at the nearest valid column.
+            if (!placed) {
+                for (int attempt = 0; attempt < 2400; attempt++) {
+                    float angle = random.nextFloat() * (float) (Math.PI * 2.0D);
+                    double radius = 1.0D + Math.sqrt(random.nextDouble()) * (RADIUS - 1.5D);
+                    double worldX = centerX + Math.cos(angle) * radius;
+                    double worldZ = centerZ + Math.sin(angle) * radius;
+                    int blockX = (int) Math.floor(worldX);
+                    int blockZ = (int) Math.floor(worldZ);
+                    int groundY = level.getHeight(
+                            Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
+                    if (groundY <= level.getMinBuildHeight()) continue;
+
+                    boolean separated = true;
+                    for (GroundFragment other : GROUND_FRAGMENTS) {
+                        double dx = worldX - other.x;
+                        double dz = worldZ - other.z;
+                        float minimumDistance = (footprint + other.footprint) * 0.82F;
+                        if (dx * dx + dz * dz < minimumDistance * minimumDistance) {
+                            separated = false;
+                            break;
+                        }
+                    }
+                    if (!separated) continue;
+
+                    BlockState material = sampleFragmentMaterial(level, blockX, groundY, blockZ);
+                    RockMesh mesh = createRockMesh(new Random(random.nextLong()), sizeClass);
+                    float worldY = groundY + 0.16F + scale * 0.14F;
+                    float yaw = random.nextFloat() * 360.0F;
+                    float pitch = randomSignedFragmentTilt(random);
+                    float roll = randomSignedFragmentTilt(random);
+                    float hoverPhase = random.nextFloat() * (float) (Math.PI * 2.0D);
+                    float hoverAmplitude = 0.006F + random.nextFloat() * 0.014F;
+                    GROUND_FRAGMENTS.add(new GroundFragment(
+                            (float) worldX, worldY, (float) worldZ,
+                            scale, yaw, pitch, roll, hoverPhase, hoverAmplitude,
+                            footprint, material, mesh));
+                    placed = true;
+                    break;
+                }
             }
         }
     }

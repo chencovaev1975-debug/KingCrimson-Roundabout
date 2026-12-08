@@ -79,19 +79,19 @@ public final class TimeEraseFractureEffect {
     private static final int BLOCK_BRIGHTEN_END_TICK = 37;
     private static final int NORMAL_CHUNK_HIDE_TICK = 37;
     private static final float BLOCK_BRIGHTEN_MULTIPLIER = 1.85F;
-    // Debris-only visual: wide stone plates, a restrained medium tier and very few chips.
-    // The three lists have a hard combined ceiling of 300 meshes.
+    // Massive 3D boulders split into medium rock chunks, then smaller broken pieces.
+    // The three generated tiers have a hard combined ceiling of exactly 300 meshes.
     private static final int FRAGMENT_REVEAL_TICK = 35; // 1.75 s
-    private static final int LARGE_TO_MEDIUM_START_TICK = 38;
-    private static final int LARGE_TO_MEDIUM_END_TICK = 48;
-    private static final int MEDIUM_TO_SMALL_START_TICK = 48;
+    private static final int LARGE_TO_MEDIUM_START_TICK = 39;
+    private static final int LARGE_TO_MEDIUM_END_TICK = 50;
+    private static final int MEDIUM_TO_SMALL_START_TICK = 50;
     private static final int MEDIUM_TO_SMALL_END_TICK = 58;
     private static final int SMALL_FRAGMENT_FADE_START_TICK = 68;
-    private static final int FRAGMENT_END_TICK = 80; // keep the broken field visible for 4 s
-    private static final int MAX_GROUND_FRAGMENT_COUNT = 200;
-    private static final int MAX_MEDIUM_FRAGMENT_COUNT = 65;
-    private static final int MAX_SMALL_FRAGMENT_COUNT = 35;
-    // A wider field leaves enough room for the visibly separated, oversized plates.
+    private static final int FRAGMENT_END_TICK = 80;
+    private static final int MAX_GROUND_FRAGMENT_COUNT = 100;
+    private static final int MAX_MEDIUM_FRAGMENT_COUNT = 140;
+    private static final int MAX_SMALL_FRAGMENT_COUNT = 60;
+    // Wide distribution gives the oversized chunks room to remain visually separate.
     private static final int FRAGMENT_RADIUS = 13;
     private static final int CAMERA_SHAKE_END_TICK = 64;
     private static final int CUSTOM_THEME_TICK = 84;
@@ -120,6 +120,8 @@ public final class TimeEraseFractureEffect {
     };
     private static final RenderType ROCK_RENDER_TYPE =
             RenderType.entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS);
+    private static final RenderType FRAGMENT_RENDER_TYPE =
+            RenderType.entityTranslucent(TextureAtlas.LOCATION_BLOCKS);
     private static final List<BlockRecord> BLOCKS = new ArrayList<>(MAX_BLOCKS);
     // Only real terrain-surface blocks may seed the upward rock eruption.
     private static final List<BlockRecord> GROUND_ANCHORS = new ArrayList<>(3000);
@@ -627,30 +629,36 @@ public final class TimeEraseFractureEffect {
         if (time < FRAGMENT_REVEAL_TICK || time >= FRAGMENT_END_TICK || GROUND_FRAGMENTS.isEmpty()) return;
 
         View view = new View(camera);
-        float fade = time < SMALL_FRAGMENT_FADE_START_TICK ? 1.0F
+        float largeToMedium = clamp01((time - LARGE_TO_MEDIUM_START_TICK)
+                / (float) (LARGE_TO_MEDIUM_END_TICK - LARGE_TO_MEDIUM_START_TICK));
+        float mediumToSmall = clamp01((time - MEDIUM_TO_SMALL_START_TICK)
+                / (float) (MEDIUM_TO_SMALL_END_TICK - MEDIUM_TO_SMALL_START_TICK));
+        float finalFade = time < SMALL_FRAGMENT_FADE_START_TICK ? 1.0F
                 : 1.0F - clamp01((time - SMALL_FRAGMENT_FADE_START_TICK)
                         / (float) (FRAGMENT_END_TICK - SMALL_FRAGMENT_FADE_START_TICK));
 
-        // The large slabs remain the dominant silhouette throughout the shot.
-        // They do not all vanish into a cloud of tiny particles.
-        float largeAlpha = fade * (time < LARGE_TO_MEDIUM_END_TICK ? 1.0F : 0.92F);
-        renderGroundFragments(GROUND_FRAGMENTS, poseStack, buffer, view, time, largeAlpha);
-
-        // A limited number of medium plates peel away from selected large slabs.
-        float mediumProgress = clamp01((time - LARGE_TO_MEDIUM_START_TICK)
-                / (float) (LARGE_TO_MEDIUM_END_TICK - LARGE_TO_MEDIUM_START_TICK));
-        if (mediumProgress > 0.0F) {
-            renderFragmentShards(MEDIUM_FRAGMENTS, poseStack, buffer, view, time,
-                    mediumProgress, fade * 0.96F);
+        // Stage 1: the original giant, thick boulders are fully visible.
+        // They shrink and fade as their daughter chunks split away.
+        float largeAlpha = 1.0F - largeToMedium;
+        if (largeAlpha > 0.0F) {
+            renderGroundFragments(GROUND_FRAGMENTS, poseStack, buffer, view, time,
+                    largeAlpha, 1.0F - largeToMedium * 0.16F);
         }
 
-        // Only 35 small chips exist in the entire effect; they remain accents,
-        // never the main visual mass.
-        float smallProgress = clamp01((time - MEDIUM_TO_SMALL_START_TICK)
-                / (float) (MEDIUM_TO_SMALL_END_TICK - MEDIUM_TO_SMALL_START_TICK));
-        if (smallProgress > 0.0F) {
+        // Stage 2: medium 3D rock chunks move apart from the large boulders,
+        // then themselves break up and disappear as the small fragments emerge.
+        float mediumAlpha = largeToMedium * (1.0F - mediumToSmall);
+        if (mediumAlpha > 0.0F) {
+            renderFragmentShards(MEDIUM_FRAGMENTS, poseStack, buffer, view, time,
+                    largeToMedium, mediumAlpha, 1.0F - mediumToSmall * 0.18F);
+        }
+
+        // Stage 3: the small fragments appear from the medium chunks and are
+        // the only remaining debris before the complete fade-out.
+        float smallAlpha = mediumToSmall * finalFade;
+        if (smallAlpha > 0.0F) {
             renderFragmentShards(SMALL_FRAGMENTS, poseStack, buffer, view, time,
-                    smallProgress, fade);
+                    mediumToSmall, smallAlpha, 1.0F - (1.0F - finalFade) * 0.45F);
         }
     }
 
@@ -678,8 +686,8 @@ public final class TimeEraseFractureEffect {
     }
 
     /**
-     * Sample exposed terrain positions, then space large slabs across the field.
-     * Each slab is a broad, thin 3D stone plate rather than a block-sized particle.
+     * Sample exposed ground columns, then distribute 100 massive, chunky 3D rocks
+     * across the scene. The fragments are thick irregular boulders, not thin plates.
      */
     private static void createSurfaceBlockFragments(ClientLevel level, Random random) {
         int centerBlockX = (int) Math.floor(centerX);
@@ -712,17 +720,13 @@ public final class TimeEraseFractureEffect {
                 BlockState above = level.getBlockState(abovePos);
                 if (!above.isAir() && above.isSolidRender(level, abovePos)) continue;
 
-                // The reference is a field of dark-grey stone slabs, independent
-                // of the biome's surface block texture.
                 candidates.add(new BlockSnapshot(x, surfaceY, z, Blocks.STONE.defaultBlockState()));
             }
         }
 
-        // Shuffle deterministically, then use gradually relaxed spacing so the
-        // plates are distributed instead of clumped or laid out in a grid.
         java.util.Collections.shuffle(candidates, random);
         List<BlockSnapshot> selected = new ArrayList<>(MAX_GROUND_FRAGMENT_COUNT);
-        double[] spacingPasses = {2.15D, 1.75D, 1.42D, 1.16D};
+        double[] spacingPasses = {2.85D, 2.45D, 2.05D, 1.72D};
         for (double spacing : spacingPasses) {
             double spacingSquared = spacing * spacing;
             for (BlockSnapshot candidate : candidates) {
@@ -742,144 +746,89 @@ public final class TimeEraseFractureEffect {
         }
 
         for (BlockSnapshot source : selected) {
-            // Most plates sit just above the broken surface. A smaller share
-            // rises into the air, matching the large suspended slabs in the reference.
+            // Most boulders remain embedded against the fractured ground.
+            // A smaller number are lifted into the air, at different heights.
             float liftRoll = random.nextFloat();
-            float lift = liftRoll < 0.76F ? random.nextFloat() * 0.18F
-                    : liftRoll < 0.94F ? 0.65F + random.nextFloat() * 1.55F
-                    : 2.25F + random.nextFloat() * 2.35F;
+            float lift = liftRoll < 0.82F ? random.nextFloat() * 0.14F
+                    : liftRoll < 0.96F ? 0.40F + random.nextFloat() * 1.10F
+                    : 1.55F + random.nextFloat() * 1.35F;
 
-            float worldX = source.x + 0.5F + (random.nextFloat() - 0.5F) * 0.22F;
-            float worldZ = source.z + 0.5F + (random.nextFloat() - 0.5F) * 0.22F;
-            float scale = 1.35F + random.nextFloat() * 0.58F;
-            float worldY = source.y + 1.10F + lift;
+            float worldX = source.x + 0.5F + (random.nextFloat() - 0.5F) * 0.30F;
+            float worldZ = source.z + 0.5F + (random.nextFloat() - 0.5F) * 0.30F;
+            // Each mesh is itself a thick irregular boulder; this scale makes
+            // its footprint roughly 3–6 blocks wide and its body visibly deep.
+            float scale = 1.65F + random.nextFloat() * 0.55F;
+            float worldY = source.y + scale * 0.74F + lift;
 
-            float tilt = lift > 2.0F ? 0.72F : lift > 0.45F ? 0.48F : 0.27F;
+            float tilt = lift > 1.50F ? 0.50F : lift > 0.35F ? 0.34F : 0.20F;
             float yaw = random.nextFloat() * 360.0F;
             float pitch = randomSignedFragmentTilt(random) * tilt;
             float roll = randomSignedFragmentTilt(random) * tilt;
-            RockMesh mesh = createFractureSlabMesh(new Random(random.nextLong()), 0);
+            RockMesh mesh = createRockMesh(new Random(random.nextLong()), 0);
 
             GROUND_FRAGMENTS.add(new GroundFragment(
                     worldX, worldY, worldZ,
                     scale, yaw, pitch, roll,
                     random.nextFloat() * (float) (Math.PI * 2.0D),
-                    lift > 0.45F ? 0.035F : 0.006F,
-                    0.92F, source.state, mesh));
+                    lift > 0.35F ? 0.022F : 0.004F,
+                    1.12F, source.state, mesh));
         }
     }
 
     /**
-     * Add only the bounded accent tiers: 65 medium plates and 35 tiny chips
-     * across the entire field, selected from separated parent locations.
+     * Each of the 100 large boulders contributes one or two medium chunks.
+     * Sixty of those medium chunks then break into small angular fragments:
+     * all three tiers together are capped at 300 meshes.
      */
     private static void createFragmentCascade(Random random) {
         MEDIUM_FRAGMENTS.clear();
         SMALL_FRAGMENTS.clear();
 
-        int mediumCount = Math.min(MAX_MEDIUM_FRAGMENT_COUNT, GROUND_FRAGMENTS.size());
+        int largeCount = GROUND_FRAGMENTS.size();
+        int mediumCount = Math.min(MAX_MEDIUM_FRAGMENT_COUNT, largeCount + largeCount / 2);
         for (int i = 0; i < mediumCount; i++) {
-            int parentIndex = Math.min(GROUND_FRAGMENTS.size() - 1,
-                    (int) ((long) i * GROUND_FRAGMENTS.size() / mediumCount));
+            int parentIndex = Math.min(largeCount - 1,
+                    (int) ((long) i * largeCount / mediumCount));
             GroundFragment parent = GROUND_FRAGMENTS.get(parentIndex);
-            float angle = random.nextFloat() * (float) (Math.PI * 2.0D);
-            float startR = parent.scale * (0.025F + random.nextFloat() * 0.035F);
-            float endR = parent.scale * (0.34F + random.nextFloat() * 0.22F);
+            float angle = random.nextFloat() * (float) (Math.PI * 2.0D)
+                    + ((i & 1) == 0 ? 0.0F : (float) Math.PI);
+            float startR = parent.scale * (0.035F + random.nextFloat() * 0.045F);
+            float endR = parent.scale * (0.27F + random.nextFloat() * 0.17F);
             float sx = parent.x + (float) Math.cos(angle) * startR;
-            float sy = parent.y + (random.nextFloat() - 0.5F) * 0.035F;
+            float sy = parent.y + (random.nextFloat() - 0.5F) * 0.06F;
             float sz = parent.z + (float) Math.sin(angle) * startR;
             float ex = parent.x + (float) Math.cos(angle) * endR;
-            float ey = parent.y + 0.08F + random.nextFloat() * 0.32F;
+            float ey = parent.y + 0.16F + random.nextFloat() * 0.56F;
             float ez = parent.z + (float) Math.sin(angle) * endR;
-            float scale = parent.scale * (0.34F + random.nextFloat() * 0.10F);
-            RockMesh mesh = createFractureSlabMesh(new Random(random.nextLong()), 1);
+            float scale = parent.scale * (0.48F + random.nextFloat() * 0.14F);
+            RockMesh mesh = createRockMesh(new Random(random.nextLong()), 1);
             MEDIUM_FRAGMENTS.add(new FragmentShard(sx, sy, sz, ex, ey, ez, scale,
                     random.nextFloat() * 360.0F,
-                    randomSignedFragmentTilt(random) * 0.52F,
-                    randomSignedFragmentTilt(random) * 0.52F, parent.material, mesh));
+                    randomSignedFragmentTilt(random) * 0.74F,
+                    randomSignedFragmentTilt(random) * 0.74F, parent.material, mesh));
         }
 
-        int smallCount = Math.min(MAX_SMALL_FRAGMENT_COUNT, MEDIUM_FRAGMENTS.size());
+        int smallCount = Math.min(MAX_SMALL_FRAGMENT_COUNT, MEDIUM_FRAGMENTS.size() * 3 / 7);
         for (int i = 0; i < smallCount; i++) {
             int parentIndex = Math.min(MEDIUM_FRAGMENTS.size() - 1,
                     (int) ((long) i * MEDIUM_FRAGMENTS.size() / smallCount));
             FragmentShard parent = MEDIUM_FRAGMENTS.get(parentIndex);
             float angle = random.nextFloat() * (float) (Math.PI * 2.0D);
-            float startR = parent.scale * (0.025F + random.nextFloat() * 0.045F);
-            float endR = parent.scale * (0.34F + random.nextFloat() * 0.22F);
+            float startR = parent.scale * (0.035F + random.nextFloat() * 0.05F);
+            float endR = parent.scale * (0.34F + random.nextFloat() * 0.18F);
             float sx = parent.endX + (float) Math.cos(angle) * startR;
-            float sy = parent.endY + (random.nextFloat() - 0.5F) * 0.035F;
+            float sy = parent.endY + (random.nextFloat() - 0.5F) * 0.06F;
             float sz = parent.endZ + (float) Math.sin(angle) * startR;
             float ex = parent.endX + (float) Math.cos(angle) * endR;
-            float ey = parent.endY + (random.nextFloat() - 0.5F) * parent.scale * 0.34F;
+            float ey = parent.endY + (random.nextFloat() - 0.5F) * parent.scale * 0.40F;
             float ez = parent.endZ + (float) Math.sin(angle) * endR;
-            float scale = parent.scale * (0.24F + random.nextFloat() * 0.10F);
-            RockMesh mesh = createFractureSlabMesh(new Random(random.nextLong()), 2);
+            float scale = parent.scale * (0.30F + random.nextFloat() * 0.10F);
+            RockMesh mesh = createRockMesh(new Random(random.nextLong()), 2);
             SMALL_FRAGMENTS.add(new FragmentShard(sx, sy, sz, ex, ey, ez, scale,
                     random.nextFloat() * 360.0F,
-                    randomSignedFragmentTilt(random) * 0.72F,
-                    randomSignedFragmentTilt(random) * 0.72F, parent.material, mesh));
+                    randomSignedFragmentTilt(random) * 0.90F,
+                    randomSignedFragmentTilt(random) * 0.90F, parent.material, mesh));
         }
-    }
-
-    /**
-     * Build a thin, irregular plate with pointed polygon edges.
-     * All tiers use the same neutral stone atlas material.
-     */
-    private static RockMesh createFractureSlabMesh(Random random, int sizeClass) {
-        int sides = sizeClass == 0 ? 4 + random.nextInt(3)
-                : sizeClass == 1 ? 4 + random.nextInt(2) : 3 + random.nextInt(2);
-        // Oversized slabs have wide, uneven silhouettes but stay thin like
-        // broken layers of bedrock rather than chunky cubes.
-        float halfX = sizeClass == 0 ? 0.82F + random.nextFloat() * 0.40F
-                : sizeClass == 1 ? 0.55F + random.nextFloat() * 0.18F
-                : 0.50F + random.nextFloat() * 0.18F;
-        float halfZ = sizeClass == 0 ? 0.80F + random.nextFloat() * 0.44F
-                : sizeClass == 1 ? 0.54F + random.nextFloat() * 0.18F
-                : 0.48F + random.nextFloat() * 0.18F;
-        float thickness = sizeClass == 0 ? 0.10F + random.nextFloat() * 0.08F
-                : sizeClass == 1 ? 0.14F + random.nextFloat() * 0.08F
-                : 0.10F + random.nextFloat() * 0.10F;
-        float phase = random.nextFloat() * (float) (Math.PI * 2.0D);
-        int tipSide = random.nextInt(sides);
-        float[][] vertices = new float[sides * 2 + 2][3];
-
-        for (int side = 0; side < sides; side++) {
-            float angle = phase + (float) (Math.PI * 2.0D * side / sides)
-                    + (random.nextFloat() - 0.5F) * 0.20F;
-            float radius = 0.76F + random.nextFloat() * 0.34F;
-            if (side == tipSide) radius += 0.18F + random.nextFloat() * 0.18F;
-            float x = (float) Math.cos(angle) * halfX * radius;
-            float z = (float) Math.sin(angle) * halfZ * radius;
-            float topY = thickness * (0.14F + random.nextFloat() * 0.46F);
-            float bottomY = -thickness * (0.24F + random.nextFloat() * 0.48F);
-            vertices[side] = new float[] {x, topY, z};
-            vertices[sides + side] = new float[] {
-                    x * (0.90F + random.nextFloat() * 0.08F),
-                    bottomY,
-                    z * (0.90F + random.nextFloat() * 0.08F)
-            };
-        }
-
-        int topCenter = sides * 2;
-        int bottomCenter = topCenter + 1;
-        vertices[topCenter] = new float[] {0.0F, thickness * 0.34F, 0.0F};
-        vertices[bottomCenter] = new float[] {0.0F, -thickness * 0.38F, 0.0F};
-
-        int[][] faces = new int[sides * 4][3];
-        int face = 0;
-        for (int side = 0; side < sides; side++) {
-            int next = (side + 1) % sides;
-            int topA = side;
-            int topB = next;
-            int bottomA = sides + side;
-            int bottomB = sides + next;
-            faces[face++] = new int[] {topCenter, topA, topB};
-            faces[face++] = new int[] {bottomCenter, bottomB, bottomA};
-            faces[face++] = new int[] {topA, bottomA, bottomB};
-            faces[face++] = new int[] {topA, bottomB, topB};
-        }
-        return new RockMesh(vertices, faces, new RockCrack[0]);
     }
 
     private static float randomSignedFragmentTilt(Random random) {
@@ -909,17 +858,18 @@ public final class TimeEraseFractureEffect {
 
     private static void renderGroundFragments(PoseStack poseStack, MultiBufferSource.BufferSource buffer,
                                               View camera, float time, float alpha) {
-        renderGroundFragments(GROUND_FRAGMENTS, poseStack, buffer, camera, time, alpha);
+        renderGroundFragments(GROUND_FRAGMENTS, poseStack, buffer, camera, time, alpha, 1.0F);
     }
 
     private static void renderGroundFragments(List<GroundFragment> fragments, PoseStack poseStack,
                                               MultiBufferSource.BufferSource buffer,
-                                              View camera, float time, float alpha) {
+                                              View camera, float time, float alpha,
+                                              float scaleMultiplier) {
         Minecraft minecraft = Minecraft.getInstance();
         int alphaByte = (int) (Math.max(0.0F, Math.min(1.0F, alpha)) * 255.0F);
         if (alphaByte <= 0) return;
 
-        VertexConsumer consumer = buffer.getBuffer(ROCK_RENDER_TYPE);
+        VertexConsumer consumer = buffer.getBuffer(FRAGMENT_RENDER_TYPE);
         float maxDistanceSquared = (FRAGMENT_RADIUS + 3.0F) * (FRAGMENT_RADIUS + 3.0F);
         Map<BlockState, TextureAtlasSprite> spriteCache = new HashMap<>(16);
 
@@ -956,7 +906,8 @@ public final class TimeEraseFractureEffect {
                 poseStack.mulPose(Axis.YP.rotationDegrees(fragment.yaw));
                 poseStack.mulPose(Axis.XP.rotationDegrees(fragment.pitch));
                 poseStack.mulPose(Axis.ZP.rotationDegrees(fragment.roll));
-                poseStack.scale(fragment.scale, fragment.scale, fragment.scale);
+                float renderedScale = fragment.scale * scaleMultiplier;
+                poseStack.scale(renderedScale, renderedScale, renderedScale);
 
                 Matrix4f matrix = poseStack.last().pose();
                 org.joml.Matrix3f normalMatrix = poseStack.last().normal();
@@ -1024,24 +975,26 @@ public final class TimeEraseFractureEffect {
         }
 
         // emitRockTriangle writes degenerate quads as required by entityTranslucent.
-        buffer.endBatch(ROCK_RENDER_TYPE);
+        buffer.endBatch(FRAGMENT_RENDER_TYPE);
     }
 
     private static void renderFragmentShards(List<FragmentShard> fragments, PoseStack poseStack,
                                              MultiBufferSource.BufferSource buffer, View camera,
-                                             float time, float progress, float alpha) {
+                                             float time, float progress, float alpha,
+                                             float scaleMultiplier) {
         float eased = 1.0F - (float) Math.pow(1.0F - progress, 3.2D);
         List<GroundFragment> renderList = new ArrayList<>(fragments.size());
         for (FragmentShard shard : fragments) {
             float x = shard.startX + (shard.endX - shard.startX) * eased;
             float y = shard.startY + (shard.endY - shard.startY) * eased;
             float z = shard.startZ + (shard.endZ - shard.startZ) * eased;
-            renderList.add(new GroundFragment(x, y, z, shard.scale,
-                    shard.yaw, shard.pitch, shard.roll,
+            float spin = eased * (shard.scale > 0.65F ? 22.0F : 34.0F);
+            renderList.add(new GroundFragment(x, y, z, shard.scale * scaleMultiplier,
+                    shard.yaw + spin, shard.pitch + spin * 0.32F, shard.roll - spin * 0.24F,
                     (float) (Math.PI * 2.0D) * (shard.scale + 0.5F), 0.006F,
                     shard.scale * 1.25F, shard.material, shard.mesh));
         }
-        renderGroundFragments(renderList, poseStack, buffer, camera, time, alpha);
+        renderGroundFragments(renderList, poseStack, buffer, camera, time, alpha, 1.0F);
     }
 
     /**

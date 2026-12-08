@@ -646,7 +646,7 @@ public final class TimeEraseFractureEffect {
         float largeAlpha = 1.0F - largeToMedium;
         if (largeAlpha > 0.0F) {
             renderGroundFragments(GROUND_FRAGMENTS, poseStack, buffer, view, time,
-                    largeAlpha, 1.0F - largeToMedium * 0.16F);
+                    largeAlpha, 1.0F - largeToMedium * 0.32F);
         }
 
         // Stage 2: medium 3D rock chunks move apart from the large boulders,

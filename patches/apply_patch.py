@@ -143,6 +143,13 @@ for filename, target in addon_files.items():
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
 
+# Install a client-only BlockRenderDispatcher filter for beds and container blocks.
+block_filter_source = Path(__file__).with_name("TimeEraseBlockRenderDispatcher.java")
+block_filter_target = root / "common/src/main/java/net/hydra/jojomod/mixin/TimeEraseBlockRenderDispatcher.java"
+if not block_filter_source.exists():
+    raise SystemExit("Missing addon source: patches/TimeEraseBlockRenderDispatcher.java")
+block_filter_target.write_text(block_filter_source.read_text(encoding="utf-8"), encoding="utf-8")
+
 # Generate two tiny white/alpha textures locally. The tint and alpha are supplied
 # by the render layers, so no external image dependency or network fetch is needed.
 def write_rgba_png(path, width, height, pixel_fn):
@@ -258,7 +265,8 @@ replace_once(
             IEntityAndData entityAndData = ((IEntityAndData)entity);""",
     """        if (entity != null){
             if (TimeEraseFractureEffect.shouldHideWorldObjects()
-                    && entity instanceof net.minecraft.world.entity.item.ItemEntity) {
+                    && (entity instanceof net.minecraft.world.entity.item.ItemEntity
+                    || entity instanceof net.minecraft.world.entity.ExperienceOrb)) {
                 ci.cancel();
                 return;
             }
@@ -282,7 +290,8 @@ if "roundabout$hideTimeEraseChests" not in renderer_source:
             net.minecraft.world.level.block.entity.BlockEntity blockEntity,
             float partialTick, PoseStack poseStack, MultiBufferSource buffer) {
         if (TimeEraseFractureEffect.shouldHideWorldObjects()
-                && (blockEntity instanceof net.minecraft.world.level.block.entity.ChestBlockEntity
+                && (blockEntity instanceof net.minecraft.world.Container
+                || blockEntity instanceof net.minecraft.world.level.block.entity.ChestBlockEntity
                 || blockEntity instanceof net.minecraft.world.level.block.entity.EnderChestBlockEntity)) {
             return;
         }
@@ -304,8 +313,9 @@ replace_once(
         roundabout$renderAnubisMemory($$1);""",
     "apply vertical Time Erase camera shake"
 )
-# Draw the large meshes inside Roundabout's late camera-relative pass,
-# before the first endLastBatch flush. renderLevel TAIL has already restored the camera pose.
+# Draw the full fracture chain at the end of LevelRenderer.renderLevel.
+# This is after terrain and entity geometry, preventing later world batches from
+# overpainting the custom fragments. Keep the camera shake until after this pass.
 replace_once(
     renderer,
     """            this.roundabout$renderStringOnPlayer(player, $$10, $$11, $$12, partialTick, $$0, (MultiBufferSource) $$20);
@@ -319,27 +329,17 @@ replace_once(
     }
 
     @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;endLastBatch()V", ordinal = 1, shift = At.Shift.BEFORE))
+            at = @At(value = "TAIL"), require = 1)
     private void roundabout$renderTimeEraseDebris(PoseStack poseStack, float partialTick, long $$2, boolean $$3,
                                                    Camera camera, GameRenderer gameRenderer, LightTexture lightTexture,
                                                    Matrix4f matrix, CallbackInfo ci) {
         TimeEraseFractureEffect.render(poseStack, this.renderBuffers.bufferSource(), camera, partialTick);
+        TimeEraseFractureEffect.removeCameraShake(poseStack);
     }
 
     @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
             at = @At(value = "TAIL"))""",
-    "render large 3D debris in the active camera pass"
-)
-replace_once(
-    renderer,
-    """        RenderCallbackRegistry.roundabout$LEVEL_RENDER_FINISH(partialTick);
-
-    }""",
-    """        RenderCallbackRegistry.roundabout$LEVEL_RENDER_FINISH(partialTick);
-        TimeEraseFractureEffect.removeCameraShake($$0);
-
-    }""",
-    "restore camera pose after Time Erase shake"
+    "render 3D Time Erase fragments after the entire world pass"
 )
 
 
@@ -351,6 +351,37 @@ def update_source_once(path, old, new, label):
     if count != 1:
         raise SystemExit(f"{label}: expected one anchor, found {count}")
     path.write_text(source.replace(old, new, 1), encoding="utf-8")
+
+# Hide all standard particles during Time Erase. Our 3D rock fragments are drawn
+# directly by TimeEraseFractureEffect and do not pass through ParticleEngine.
+particle_engine = root / "common/src/main/java/net/hydra/jojomod/mixin/time_stop/TimeStopParticleEngine.java"
+update_source_once(
+    particle_engine,
+    "import net.hydra.jojomod.client.ClientUtil;",
+    """import net.hydra.jojomod.client.ClientUtil;
+import net.hydra.jojomod.client.TimeEraseFractureEffect;""",
+    "import the Time Erase particle visibility filter"
+)
+update_source_once(
+    particle_engine,
+    """    private void doNotDeltaTickParticlesWhenTimeIsStopped(PoseStack $0, MultiBufferSource.BufferSource $1, LightTexture $2, Camera $3, float $4, CallbackInfo ci) {
+        if (!ClientUtil.canSilverChariotControlModeSeeParticles()) {""",
+    """    private void doNotDeltaTickParticlesWhenTimeIsStopped(PoseStack $0, MultiBufferSource.BufferSource $1, LightTexture $2, Camera $3, float $4, CallbackInfo ci) {
+        if (TimeEraseFractureEffect.shouldHideWorldObjects()) {
+            ci.cancel();
+            return;
+        }
+        if (!ClientUtil.canSilverChariotControlModeSeeParticles()) {""",
+    "hide all standard particles during Time Erase"
+)
+
+mixin_config = root / "common/src/main/resources/roundabout.mixins.json"
+update_source_once(
+    mixin_config,
+    '    "ZLevelRenderer",',
+    '    "ZLevelRenderer",\\n    "TimeEraseBlockRenderDispatcher",',
+    "register Time Erase block visibility mixin"
+)
 
 # Silence the activating client's world audio during Time Erase while retaining
 # only its activation/end sounds, Diavolo theme, and nearby King Crimson impacts.

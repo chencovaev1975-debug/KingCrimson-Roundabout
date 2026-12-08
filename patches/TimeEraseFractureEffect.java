@@ -911,8 +911,11 @@ public final class TimeEraseFractureEffect {
         float largeBreak = fragmentSmoothStep(
                 time, LARGE_TO_MEDIUM_START_TICK, LARGE_TO_MEDIUM_END_TICK);
         for (GroundFragment fragment : GROUND_FRAGMENTS) {
+            // The cutout render type is opaque: shrink each real mesh rather than
+            // relying on per-vertex alpha blending for the breakup transition.
+            float scale = 1.0F - largeBreak;
             renderGroundFragment(poseStack, consumer, camera, fragment, time,
-                    1.0F - largeBreak, 1.0F - largeBreak * 0.10F);
+                    1.0F, scale);
         }
 
         // Medium chunks appear from their parent slab edges and crumble faster.
@@ -921,9 +924,8 @@ public final class TimeEraseFractureEffect {
         for (GroundFragment fragment : MEDIUM_GROUND_FRAGMENTS) {
             if (time < fragment.spawnTick) continue;
             float appear = fragmentSmoothStep(time, fragment.spawnTick, fragment.spawnTick + 2.3F);
-            float alpha = appear * (1.0F - mediumBreak);
-            float scale = (0.80F + 0.20F * appear) * (1.0F - 0.14F * mediumBreak);
-            renderGroundFragment(poseStack, consumer, camera, fragment, time, alpha, scale);
+            float scale = appear * (1.0F - mediumBreak);
+            renderGroundFragment(poseStack, consumer, camera, fragment, time, 1.0F, scale);
         }
 
         // Small chips are the final stage; they drift only slightly before fading
@@ -932,9 +934,8 @@ public final class TimeEraseFractureEffect {
         for (GroundFragment fragment : SMALL_GROUND_FRAGMENTS) {
             if (time < fragment.spawnTick) continue;
             float appear = fragmentSmoothStep(time, fragment.spawnTick, fragment.spawnTick + 2.0F);
-            float alpha = appear * (1.0F - chipFade);
-            float scale = (0.76F + 0.24F * appear) * (1.0F - 0.42F * chipFade);
-            renderGroundFragment(poseStack, consumer, camera, fragment, time, alpha, scale);
+            float scale = appear * (1.0F - chipFade);
+            renderGroundFragment(poseStack, consumer, camera, fragment, time, 1.0F, scale);
         }
 
         buffer.endBatch(ROCK_RENDER_TYPE);

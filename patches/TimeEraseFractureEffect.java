@@ -792,19 +792,16 @@ public final class TimeEraseFractureEffect {
             // Under the player, use compact low rubble rather than eye-level boulders.
             // The rest of the 13-block field keeps the full 3D boulder scale.
             float scale = underfoot
-                    ? 0.56F + random.nextFloat() * 0.16F
+                    ? 0.48F + random.nextFloat() * 0.12F
                     : 1.65F + random.nextFloat() * 0.55F;
             RockMesh mesh = createRockMesh(new Random(random.nextLong()), underfoot ? 2 : 0);
-            float lowestMeshY = Float.POSITIVE_INFINITY;
-            for (float[] vertex : mesh.vertices) {
-                lowestMeshY = Math.min(lowestMeshY, vertex[1]);
-            }
-            float worldY = source.y + 1.06F - lowestMeshY * scale;
 
-            // Grounded chunks settle with only a trace of angular variation.
+            // Compute the floor contact after the actual small pitch/roll is known.
             float yaw = random.nextFloat() * 360.0F;
             float pitch = randomSignedFragmentTilt(random) * (underfoot ? 0.003F : 0.012F);
             float roll = randomSignedFragmentTilt(random) * (underfoot ? 0.003F : 0.012F);
+            float worldY = source.y + 1.06F
+                    - getLowestRotatedMeshY(mesh, pitch, roll) * scale;
 
             GROUND_FRAGMENTS.add(new GroundFragment(
                     worldX, worldY, worldZ,
@@ -840,16 +837,19 @@ public final class TimeEraseFractureEffect {
             float ez = parent.z + (float) Math.sin(angle) * endR;
             float scale = parent.scale * (0.48F + random.nextFloat() * 0.14F);
             RockMesh mesh = createRockMesh(new Random(random.nextLong()), 1);
-            float parentGroundY = parent.y + getLowestMeshY(parent.mesh) * parent.scale - 0.06F;
-            float sy = getGroundedFragmentCenterY(level, sx, sz, mesh, scale, parentGroundY);
-            float ey = getGroundedFragmentCenterY(level, ex, ez, mesh, scale, parentGroundY);
             boolean underfoot = squaredHorizontalDistance(parent.x, parent.z, centerX, centerZ) <= 9.0D;
             float lift = underfoot ? 0.0F : 0.08F + random.nextFloat() * 0.14F;
             float tilt = underfoot ? 0.30F : 0.74F;
+            float yaw = random.nextFloat() * 360.0F;
+            float pitch = randomSignedFragmentTilt(random) * tilt;
+            float roll = randomSignedFragmentTilt(random) * tilt;
+            float parentGroundY = parent.y
+                    + getLowestRotatedMeshY(parent.mesh, parent.pitch, parent.roll) * parent.scale
+                    - 0.06F;
+            float sy = getGroundedFragmentCenterY(level, sx, sz, mesh, scale, pitch, roll, parentGroundY);
+            float ey = getGroundedFragmentCenterY(level, ex, ez, mesh, scale, pitch, roll, parentGroundY);
             MEDIUM_FRAGMENTS.add(new FragmentShard(sx, sy, sz, ex, ey, ez, scale,
-                    random.nextFloat() * 360.0F,
-                    randomSignedFragmentTilt(random) * tilt,
-                    randomSignedFragmentTilt(random) * tilt, lift, parent.material, mesh));
+                    yaw, pitch, roll, lift, parent.material, mesh));
         }
 
         int smallCount = Math.min(MAX_SMALL_FRAGMENT_COUNT, MEDIUM_FRAGMENTS.size() * 3 / 7);
@@ -866,16 +866,19 @@ public final class TimeEraseFractureEffect {
             float ez = parent.endZ + (float) Math.sin(angle) * endR;
             float scale = parent.scale * (0.30F + random.nextFloat() * 0.10F);
             RockMesh mesh = createRockMesh(new Random(random.nextLong()), 2);
-            float parentGroundY = parent.endY + getLowestMeshY(parent.mesh) * parent.scale - 0.06F;
-            float sy = getGroundedFragmentCenterY(level, sx, sz, mesh, scale, parentGroundY);
-            float ey = getGroundedFragmentCenterY(level, ex, ez, mesh, scale, parentGroundY);
             boolean underfoot = squaredHorizontalDistance(parent.endX, parent.endZ, centerX, centerZ) <= 9.0D;
             float lift = underfoot ? 0.0F : 0.025F + random.nextFloat() * 0.075F;
             float tilt = underfoot ? 0.34F : 0.90F;
+            float yaw = random.nextFloat() * 360.0F;
+            float pitch = randomSignedFragmentTilt(random) * tilt;
+            float roll = randomSignedFragmentTilt(random) * tilt;
+            float parentGroundY = parent.endY
+                    + getLowestRotatedMeshY(parent.mesh, parent.pitch, parent.roll) * parent.scale
+                    - 0.06F;
+            float sy = getGroundedFragmentCenterY(level, sx, sz, mesh, scale, pitch, roll, parentGroundY);
+            float ey = getGroundedFragmentCenterY(level, ex, ez, mesh, scale, pitch, roll, parentGroundY);
             SMALL_FRAGMENTS.add(new FragmentShard(sx, sy, sz, ex, ey, ez, scale,
-                    random.nextFloat() * 360.0F,
-                    randomSignedFragmentTilt(random) * tilt,
-                    randomSignedFragmentTilt(random) * tilt, lift, parent.material, mesh));
+                    yaw, pitch, roll, lift, parent.material, mesh));
         }
     }
 
@@ -891,12 +894,30 @@ public final class TimeEraseFractureEffect {
         return highest;
     }
 
+    private static float getLowestRotatedMeshY(RockMesh mesh, float pitchDegrees, float rollDegrees) {
+        double pitch = Math.toRadians(pitchDegrees);
+        double roll = Math.toRadians(rollDegrees);
+        double cosPitch = Math.cos(pitch);
+        double sinPitch = Math.sin(pitch);
+        double cosRoll = Math.cos(roll);
+        double sinRoll = Math.sin(roll);
+        float lowest = Float.POSITIVE_INFINITY;
+        for (float[] vertex : mesh.vertices) {
+            double afterRollY = vertex[0] * sinRoll + vertex[1] * cosRoll;
+            double rotatedY = afterRollY * cosPitch - vertex[2] * sinPitch;
+            lowest = Math.min(lowest, (float) rotatedY);
+        }
+        return lowest;
+    }
+
     private static float getGroundedFragmentCenterY(ClientLevel level, float x, float z,
                                                      RockMesh mesh, float scale,
+                                                     float pitch, float roll,
                                                      float fallbackGroundY) {
         int surfaceY = findTerrainSurfaceY(level, (int) Math.floor(x), (int) Math.floor(z));
         float groundTopY = surfaceY == Integer.MIN_VALUE ? fallbackGroundY : surfaceY + 1.0F;
-        return groundTopY + 0.06F - getLowestMeshY(mesh) * scale;
+        return groundTopY + 0.06F
+                - getLowestRotatedMeshY(mesh, pitch, roll) * scale;
     }
 
     private static double squaredHorizontalDistance(double x1, double z1, double x2, double z2) {
@@ -1067,7 +1088,7 @@ public final class TimeEraseFractureEffect {
             float y = shard.startY + (shard.endY - shard.startY) * eased
                     + (float) Math.sin(progress * Math.PI) * shard.lift;
             float z = shard.startZ + (shard.endZ - shard.startZ) * eased;
-            float spin = eased * (shard.scale > 0.65F ? 28.0F : 40.0F);
+            float spin = eased * (shard.lift == 0.0F ? 5.0F : (shard.scale > 0.65F ? 14.0F : 18.0F));
             renderList.add(new GroundFragment(x, y, z, shard.scale * scaleMultiplier,
                     shard.yaw + spin, shard.pitch + spin * 0.32F, shard.roll - spin * 0.24F,
                     (float) (Math.PI * 2.0D) * (shard.scale + 0.5F), 0.0F,

@@ -317,27 +317,17 @@ replace_once(
         roundabout$renderAnubisMemory($$1);""",
     "apply vertical Time Erase camera shake"
 )
-# Render the custom meshes inside the late camera-relative world pass.
-# At renderLevel TAIL the camera rotation has already been popped from poseStack,
-# so world-relative fragment vertices are projected in the wrong coordinate space.
-# Draw before the second endLastBatch flush, while the camera transform is still active.
+# Render custom meshes while LevelRenderer still has the camera rotation transform.
+# The LevelRenderer TAIL hook is too late: Minecraft has already popped that transform.
 replace_once(
     renderer,
-    """            this.roundabout$renderStringOnPlayer(player, $10, $11, $12, partialTick, $0, (MultiBufferSource) $20);
-        }
-    }
-
-    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
+    """    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
             at = @At(value = "TAIL"))""",
-    """            this.roundabout$renderStringOnPlayer(player, $10, $11, $12, partialTick, $0, (MultiBufferSource) $20);
-        }
-    }
-
-    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
+    """    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;endLastBatch()V", ordinal = 1, shift = At.Shift.BEFORE))
-    private void roundabout$renderTimeEraseDebris(PoseStack poseStack, float partialTick, long $2, boolean $3,
-                                                   Camera camera, GameRenderer gameRenderer, LightTexture lightTexture,
-                                                   Matrix4f matrix, CallbackInfo ci) {
+    private void roundabout$renderTimeEraseDebris(PoseStack poseStack, float partialTick, long finishTimeNano,
+                                                   boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer,
+                                                   LightTexture lightTexture, Matrix4f projectionMatrix, CallbackInfo ci) {
         TimeEraseFractureEffect.render(poseStack, this.renderBuffers.bufferSource(), camera, partialTick);
     }
 
@@ -347,20 +337,16 @@ replace_once(
 )
 replace_once(
     renderer,
-    """        RenderCallbackRegistry.roundabout$LEVEL_RENDER_FINISH(partialTick);
-        $0.pushPose();
-        try {
-            TimeEraseFractureEffect.render($0, this.renderBuffers.bufferSource(), $4, partialTick);
-        } finally {
-            $0.popPose();
-        }
-        TimeEraseFractureEffect.removeCameraShake($0);
+    """    public final int rdbt$getPackedLightCoords""",
+    """    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
+            at = @At(value = "TAIL"))
+    private void roundabout$restoreTimeEraseCameraShake(PoseStack poseStack, float partialTick, long finishTimeNano,
+                                                         boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer,
+                                                         LightTexture lightTexture, Matrix4f projectionMatrix, CallbackInfo ci) {
+        TimeEraseFractureEffect.removeCameraShake(poseStack);
+    }
 
-    }""",
-    """        RenderCallbackRegistry.roundabout$LEVEL_RENDER_FINISH(partialTick);
-        TimeEraseFractureEffect.removeCameraShake($0);
-
-    }""",
+    public final int rdbt$getPackedLightCoords""",
     "restore camera shake after world rendering"
 )
 

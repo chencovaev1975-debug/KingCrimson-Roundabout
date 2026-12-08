@@ -685,15 +685,15 @@ public final class TimeEraseFractureEffect {
 
         // Selected exposed top-surface columns seed individual large 3D boulders.
         // The cascade is deterministic and never modifies world blocks.
-        createSurfaceBlockFragments(level, random);
+        createSurfaceBlockFragments(level, player, random);
         createFragmentCascade(random);
     }
 
     /**
-     * Sample exposed ground columns, then distribute 100 massive, chunky 3D rocks
-     * across the scene. The fragments are thick irregular boulders, not thin plates.
+     * Sample exposed ground columns, then distribute up to 100 massive, chunky 3D
+     * rocks around the player while keeping the camera-forward view corridor clear.
      */
-    private static void createSurfaceBlockFragments(ClientLevel level, Random random) {
+    private static void createSurfaceBlockFragments(ClientLevel level, LocalPlayer player, Random random) {
         int centerBlockX = (int) Math.floor(centerX);
         int centerBlockZ = (int) Math.floor(centerZ);
         int radiusSquared = FRAGMENT_RADIUS * FRAGMENT_RADIUS;

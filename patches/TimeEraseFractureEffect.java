@@ -80,14 +80,19 @@ public final class TimeEraseFractureEffect {
     private static final int NORMAL_CHUNK_HIDE_TICK = 37;
     private static final float BLOCK_BRIGHTEN_MULTIPLIER = 1.85F;
     // The existing white flash remains at 1.75 s; fracture geometry is visible immediately.
-    private static final int FRAGMENT_REVEAL_TICK = 35;
-    private static final int MEDIUM_TO_SMALL_START_TICK = 51; // 2.55 s
-    private static final int MEDIUM_TO_SMALL_END_TICK = 61; // 3.05 s
-    private static final int SMALL_FRAGMENT_FADE_START_TICK = 71; // 3.55 s
-    private static final int FRAGMENT_END_TICK = 80; // 4.00 s
-    private static final int MEDIUM_HANDOFF_TICKS = 5;
-    private static final int MEDIUM_SHARDS_PER_LARGE = 1;
-    private static final int SMALL_SHARDS_PER_MEDIUM = 2;
+    // Only the debris cascade is changed: the existing pink transition and all
+    // character/aura rendering remain in their separate renderers.
+    private static final int FRAGMENT_REVEAL_TICK = 35; // 1.75 s: large plates appear with the white flash
+    private static final int LARGE_TO_MEDIUM_START_TICK = 38;
+    private static final int LARGE_TO_MEDIUM_END_TICK = 40;
+    private static final int MEDIUM_TO_SMALL_START_TICK = 42;
+    private static final int MEDIUM_TO_SMALL_END_TICK = 44;
+    private static final int SMALL_FRAGMENT_FADE_START_TICK = 50;
+    private static final int FRAGMENT_END_TICK = 55;
+    private static final int MEDIUM_SHARDS_PER_LARGE = 3;
+    private static final int SMALL_SHARDS_PER_MEDIUM = 8;
+    // One large slab is generated for every solid top-surface block in this radius.
+    private static final int FRAGMENT_RADIUS = 10;
     private static final int CAMERA_SHAKE_END_TICK = 64;
     private static final int CUSTOM_THEME_TICK = 84;
     private static final int ROCK_LIFETIME_TICKS = 50;
@@ -125,10 +130,9 @@ public final class TimeEraseFractureEffect {
     private static final List<GroundCrack> GROUND_CRACKS = new ArrayList<>(1200);
     private static final List<Rock> ROCKS =
             new ArrayList<>(BIG_ROCK_COUNT + MEDIUM_ROCK_COUNT + SMALL_ROCK_COUNT);
-    private static final List<GroundFragment> GROUND_FRAGMENTS =
-            new ArrayList<>(BIG_ROCK_COUNT + MEDIUM_ROCK_COUNT + SMALL_ROCK_COUNT);
-    private static final List<FragmentShard> MEDIUM_FRAGMENTS = new ArrayList<>(108);
-    private static final List<FragmentShard> SMALL_FRAGMENTS = new ArrayList<>(216);
+    private static final List<GroundFragment> GROUND_FRAGMENTS = new ArrayList<>(384);
+    private static final List<FragmentShard> MEDIUM_FRAGMENTS = new ArrayList<>(1152);
+    private static final List<FragmentShard> SMALL_FRAGMENTS = new ArrayList<>(8192);
     // Generated meshes are immutable after creation and reused by seed.
     private static final Map<Long, RockMesh> ROCK_MESH_CACHE = new HashMap<>(128);
     private static final Map<Integer, PredictionSmoother> FUTURE_PREDICTIONS = new HashMap<>(64);
@@ -617,31 +621,43 @@ public final class TimeEraseFractureEffect {
                               Camera camera, float partialTick) {
         if (!effectActive) return;
         float time = elapsedTicks + partialTick;
-        if (time < FRAGMENT_REVEAL_TICK || time >= FRAGMENT_END_TICK || MEDIUM_FRAGMENTS.isEmpty()) return;
+        if (time < FRAGMENT_REVEAL_TICK || time >= FRAGMENT_END_TICK || GROUND_FRAGMENTS.isEmpty()) return;
         View view = new View(camera);
-        float mediumProgress = clamp01((time - FRAGMENT_REVEAL_TICK)
-                / (float) (MEDIUM_TO_SMALL_START_TICK - FRAGMENT_REVEAL_TICK));
 
-        // At the white flash the large slabs are already gone: all medium
-        // angular fragments become visible immediately, independently spaced.
+        // First show the large, block-sized surface plates at the white flash.
+        // They then split into 3 medium shards each, and every medium shard
+        // immediately crumbles into 8 small chips.
+        if (time < LARGE_TO_MEDIUM_START_TICK) {
+            renderGroundFragments(GROUND_FRAGMENTS, poseStack, buffer, view, time, 1.0F);
+            return;
+        }
+
+        float largeToMedium = clamp01((time - LARGE_TO_MEDIUM_START_TICK)
+                / (float) (LARGE_TO_MEDIUM_END_TICK - LARGE_TO_MEDIUM_START_TICK));
+        float mediumProgress = clamp01((time - LARGE_TO_MEDIUM_START_TICK)
+                / (float) (MEDIUM_TO_SMALL_START_TICK - LARGE_TO_MEDIUM_START_TICK));
+
         if (time < MEDIUM_TO_SMALL_START_TICK) {
-            renderFragmentShards(MEDIUM_FRAGMENTS, poseStack, buffer, view, time, mediumProgress, 1.0F);
+            renderGroundFragments(GROUND_FRAGMENTS, poseStack, buffer, view, time, 1.0F - largeToMedium);
+            renderFragmentShards(MEDIUM_FRAGMENTS, poseStack, buffer, view, time,
+                    mediumProgress, largeToMedium);
             return;
         }
+
+        float mediumToSmall = clamp01((time - MEDIUM_TO_SMALL_START_TICK)
+                / (float) (MEDIUM_TO_SMALL_END_TICK - MEDIUM_TO_SMALL_START_TICK));
         if (time < MEDIUM_TO_SMALL_END_TICK) {
-            float fade = clamp01((time - MEDIUM_TO_SMALL_START_TICK) / (float) MEDIUM_HANDOFF_TICKS);
-            float smallProgress = clamp01((time - MEDIUM_TO_SMALL_START_TICK)
-                    / (float) (SMALL_FRAGMENT_FADE_START_TICK - MEDIUM_TO_SMALL_START_TICK));
-            renderFragmentShards(MEDIUM_FRAGMENTS, poseStack, buffer, view, time, 1.0F, 1.0F - fade);
-            renderFragmentShards(SMALL_FRAGMENTS, poseStack, buffer, view, time, smallProgress, fade);
+            renderFragmentShards(MEDIUM_FRAGMENTS, poseStack, buffer, view, time,
+                    1.0F, 1.0F - mediumToSmall);
+            renderFragmentShards(SMALL_FRAGMENTS, poseStack, buffer, view, time,
+                    mediumToSmall, mediumToSmall);
             return;
         }
-        float smallProgress = clamp01((time - MEDIUM_TO_SMALL_START_TICK)
-                / (float) (SMALL_FRAGMENT_FADE_START_TICK - MEDIUM_TO_SMALL_START_TICK));
-        float alpha = time < SMALL_FRAGMENT_FADE_START_TICK ? 1.0F
+
+        float smallAlpha = time < SMALL_FRAGMENT_FADE_START_TICK ? 1.0F
                 : 1.0F - clamp01((time - SMALL_FRAGMENT_FADE_START_TICK)
                         / (float) (FRAGMENT_END_TICK - SMALL_FRAGMENT_FADE_START_TICK));
-        renderFragmentShards(SMALL_FRAGMENTS, poseStack, buffer, view, time, smallProgress, alpha);
+        renderFragmentShards(SMALL_FRAGMENTS, poseStack, buffer, view, time, 1.0F, smallAlpha);
     }
 
     private static float clamp01(float value) { return Math.max(0.0F, Math.min(1.0F, value)); }
@@ -661,296 +677,177 @@ public final class TimeEraseFractureEffect {
                 ^ 0x4B435F3344465247L;
         Random random = new Random(seed);
 
-        // Preserve the existing 36 large slab anchors, placement rings and radii.
-        createGroundFragmentTier(level, random, 36, 0);
+        // Every selected exposed top block gets one large plate. The cascade
+        // is deterministic for this activation and never modifies world blocks.
+        createSurfaceBlockFragments(level, random);
         createFragmentCascade(random);
     }
 
-    private static void createGroundFragmentTier(ClientLevel level, Random random,
-                                                  int count, int sizeClass) {
-        // Spread the 36 large slabs through three deliberately spaced rings.
-        // This keeps fragments on every side of the player and avoids relying on
-        // a single unrestricted random scatter that can leave the near view empty.
-        int innerCount = Math.max(1, count / 6);
-        int middleCount = Math.max(1, count / 3);
-        float[] ringRadii = sizeClass == 0
-                ? new float[] {5.5F, 14.0F, 24.5F}
-                : new float[] {4.0F, 9.5F, 16.0F};
+    /**
+     * Make one large fractured surface plate for every exposed solid top block
+     * in the local debris field. The surface block supplies the real atlas texture.
+     */
+    private static void createSurfaceBlockFragments(ClientLevel level, Random random) {
+        int centerBlockX = (int) Math.floor(centerX);
+        int centerBlockZ = (int) Math.floor(centerZ);
+        int radiusSquared = FRAGMENT_RADIUS * FRAGMENT_RADIUS;
+        BlockPos.MutableBlockPos blockPos = new BlockPos.MutableBlockPos();
 
-        float baseAngle = random.nextFloat() * (float) (Math.PI * 2.0D);
+        for (int x = centerBlockX - FRAGMENT_RADIUS; x <= centerBlockX + FRAGMENT_RADIUS; x++) {
+            int dx = x - centerBlockX;
+            for (int z = centerBlockZ - FRAGMENT_RADIUS; z <= centerBlockZ + FRAGMENT_RADIUS; z++) {
+                int dz = z - centerBlockZ;
+                if (dx * dx + dz * dz > radiusSquared) continue;
 
-        for (int index = 0; index < count; index++) {
-            float scale;
-            if (sizeClass == 0) {
-                scale = 1.55F + random.nextFloat() * 0.50F;
-            } else if (sizeClass == 1) {
-                scale = 0.72F + random.nextFloat() * 0.42F;
-            } else {
-                scale = 0.32F + random.nextFloat() * 0.31F;
-            }
+                int surfaceY = findTerrainSurfaceY(level, x, z);
+                if (surfaceY == Integer.MIN_VALUE) continue;
 
-            float footprint = scale * (sizeClass == 0 ? 1.48F : 1.38F);
-
-            int ringIndex;
-            int ringPosition;
-            int ringCount;
-            if (index < innerCount) {
-                ringIndex = 0;
-                ringPosition = index;
-                ringCount = innerCount;
-            } else if (index < innerCount + middleCount) {
-                ringIndex = 1;
-                ringPosition = index - innerCount;
-                ringCount = middleCount;
-            } else {
-                ringIndex = 2;
-                ringPosition = index - innerCount - middleCount;
-                ringCount = count - innerCount - middleCount;
-            }
-
-            float ringOffset = ringIndex == 0 ? 0.0F
-                    : (float) Math.PI / ringCount;
-            float targetAngle = baseAngle + ringOffset
-                    + (float) (Math.PI * 2.0D * ringPosition / ringCount);
-            double targetRadius = ringRadii[ringIndex];
-
-            boolean placed = false;
-            for (int attempt = 0; attempt < 1900; attempt++) {
-                float angle;
-                double radius;
-                if (attempt < 160) {
-                    // Small independent jitter prevents a mechanical-looking
-                    // arrangement while preserving the deliberately even coverage.
-                    float angleJitter = (random.nextFloat() - 0.5F)
-                            * (0.12F + attempt * 0.0012F);
-                    double radiusJitter = (random.nextDouble() - 0.5D)
-                            * (0.8D + attempt * 0.012D);
-                    angle = targetAngle + angleJitter;
-                    radius = targetRadius + radiusJitter;
-                } else {
-                    // If the ideal anchor lies in an unloaded or unsuitable
-                    // column, search the full field without reducing the 36-piece goal.
-                    angle = random.nextFloat() * (float) (Math.PI * 2.0D);
-                    radius = 3.0D + Math.sqrt(random.nextDouble()) * (RADIUS - 3.5D);
+                blockPos.set(x, surfaceY, z);
+                BlockState state = level.getBlockState(blockPos);
+                if (state.isAir()
+                        || !state.getFluidState().isEmpty()
+                        || state.getRenderShape() == RenderShape.INVISIBLE
+                        || state.is(BlockTags.LEAVES)
+                        || state.is(BlockTags.LOGS)
+                        || !state.isSolidRender(level, blockPos)) {
+                    continue;
                 }
 
-                double worldX = centerX + Math.cos(angle) * radius;
-                double worldZ = centerZ + Math.sin(angle) * radius;
-                int blockX = (int) Math.floor(worldX);
-                int blockZ = (int) Math.floor(worldZ);
-                int groundY = level.getHeight(
-                        Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
-                if (groundY <= level.getMinBuildHeight()) continue;
+                BlockPos abovePos = blockPos.above();
+                BlockState above = level.getBlockState(abovePos);
+                if (!above.isAir() && above.isSolidRender(level, abovePos)) continue;
 
-                boolean separated = true;
-                for (GroundFragment other : GROUND_FRAGMENTS) {
-                    double dx = worldX - other.x;
-                    double dz = worldZ - other.z;
-                    float minimumDistance = (footprint + other.footprint) * 0.86F;
-                    if (dx * dx + dz * dz < minimumDistance * minimumDistance) {
-                        separated = false;
-                        break;
-                    }
-                }
-                if (!separated) continue;
+                // Keep each plate centered on its source block, with only a tiny
+                // offset so neighboring slabs remain individually readable.
+                float worldX = x + 0.5F + (random.nextFloat() - 0.5F) * 0.14F;
+                float worldZ = z + 0.5F + (random.nextFloat() - 0.5F) * 0.14F;
+                float scale = 0.88F + random.nextFloat() * 0.18F;
+                float worldY = surfaceY + 1.12F;
 
-                BlockState material = sampleFragmentMaterial(level, blockX, groundY, blockZ);
-                RockMesh mesh = createRockMesh(new Random(random.nextLong()), sizeClass);
-
-                // Keep the slab bodies partly embedded. Each one has its own
-                // independent pitch and roll, so opposite edges bite into/lift
-                // from the ground rather than all lying on a flat plane.
-                float visualGroundY = (float) Math.max(centerY - 3.0D, groundY);
-                // Lift the shard bases enough to keep them visible above varied terrain.
-                float worldY = visualGroundY + 0.48F + scale * 0.18F;
                 float yaw = random.nextFloat() * 360.0F;
-                float pitch = randomSignedFragmentTilt(random);
-                float roll = randomSignedFragmentTilt(random);
-                float hoverPhase = random.nextFloat() * (float) (Math.PI * 2.0D);
-                float hoverAmplitude = 0.006F + random.nextFloat() * 0.014F;
+                float pitch = randomSignedFragmentTilt(random) * 0.30F;
+                float roll = randomSignedFragmentTilt(random) * 0.30F;
+                RockMesh mesh = createFractureSlabMesh(new Random(random.nextLong()), 0);
 
                 GROUND_FRAGMENTS.add(new GroundFragment(
-                        (float) worldX, worldY, (float) worldZ,
-                        scale, yaw, pitch, roll, hoverPhase, hoverAmplitude,
-                        footprint, material, mesh));
-                placed = true;
-                break;
+                        worldX, worldY, worldZ,
+                        scale, yaw, pitch, roll,
+                        random.nextFloat() * (float) (Math.PI * 2.0D),
+                        0.002F, 0.78F, state, mesh));
             }
-
-            // Do not silently return fewer rocks because one ring anchor failed.
-            // If all loaded terrain candidates are exhausted, the last-resort
-            // search places the remaining unique mesh at the nearest valid column.
-            if (!placed) {
-                for (int attempt = 0; attempt < 2400; attempt++) {
-                    float angle = random.nextFloat() * (float) (Math.PI * 2.0D);
-                    double radius = 1.0D + Math.sqrt(random.nextDouble()) * (RADIUS - 1.5D);
-                    double worldX = centerX + Math.cos(angle) * radius;
-                    double worldZ = centerZ + Math.sin(angle) * radius;
-                    int blockX = (int) Math.floor(worldX);
-                    int blockZ = (int) Math.floor(worldZ);
-                    int groundY = level.getHeight(
-                            Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
-                    if (groundY <= level.getMinBuildHeight()) continue;
-
-                    boolean separated = true;
-                    for (GroundFragment other : GROUND_FRAGMENTS) {
-                        double dx = worldX - other.x;
-                        double dz = worldZ - other.z;
-                        float minimumDistance = (footprint + other.footprint) * 0.82F;
-                        if (dx * dx + dz * dz < minimumDistance * minimumDistance) {
-                            separated = false;
-                            break;
-                        }
-                    }
-                    if (!separated) continue;
-
-                    BlockState material = sampleFragmentMaterial(level, blockX, groundY, blockZ);
-                    RockMesh mesh = createRockMesh(new Random(random.nextLong()), sizeClass);
-                    float visualGroundY = (float) Math.max(centerY - 3.0D, groundY);
-                    float worldY = visualGroundY + 0.48F + scale * 0.18F;
-                    float yaw = random.nextFloat() * 360.0F;
-                    float pitch = randomSignedFragmentTilt(random);
-                    float roll = randomSignedFragmentTilt(random);
-                    float hoverPhase = random.nextFloat() * (float) (Math.PI * 2.0D);
-                    float hoverAmplitude = 0.006F + random.nextFloat() * 0.014F;
-                    GROUND_FRAGMENTS.add(new GroundFragment(
-                            (float) worldX, worldY, (float) worldZ,
-                            scale, yaw, pitch, roll, hoverPhase, hoverAmplitude,
-                            footprint, material, mesh));
-                    placed = true;
-                    break;
-                }
-            }
-        }
-
-        // Guarantee all 36 requested anchors even on uneven or partially unloaded terrain.
-        // Preferred positions follow the same three rings as the normal placement pass.
-        for (int targetIndex = 0;
-             targetIndex < count * 16 && GROUND_FRAGMENTS.size() < count;
-             targetIndex++) {
-            int ringIndex;
-            int ringPosition;
-            int ringCount;
-            if (targetIndex < innerCount) {
-                ringIndex = 0;
-                ringPosition = targetIndex;
-                ringCount = innerCount;
-            } else if (targetIndex < innerCount + middleCount) {
-                ringIndex = 1;
-                ringPosition = targetIndex - innerCount;
-                ringCount = middleCount;
-            } else {
-                ringIndex = 2;
-                ringPosition = (targetIndex - innerCount - middleCount) % Math.max(1, count - innerCount - middleCount);
-                ringCount = count - innerCount - middleCount;
-            }
-
-            float ringOffset = ringIndex == 0 ? 0.0F : (float) Math.PI / ringCount;
-            float angle = baseAngle + ringOffset
-                    + (float) (Math.PI * 2.0D * ringPosition / ringCount)
-                    + (random.nextFloat() - 0.5F) * 0.045F;
-            double radius = ringRadii[ringIndex] + (random.nextDouble() - 0.5D) * 0.35D;
-            float worldX = (float) (centerX + Math.cos(angle) * radius);
-            float worldZ = (float) (centerZ + Math.sin(angle) * radius);
-            int blockX = (int) Math.floor(worldX);
-            int blockZ = (int) Math.floor(worldZ);
-            int sampledGroundY = level.getHeight(
-                    Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
-            int groundY = sampledGroundY > level.getMinBuildHeight()
-                    ? sampledGroundY : (int) Math.floor(centerY) - 1;
-
-            boolean separated = true;
-            for (GroundFragment other : GROUND_FRAGMENTS) {
-                double dx = worldX - other.x;
-                double dz = worldZ - other.z;
-                if (dx * dx + dz * dz < 1.8D * 1.8D) {
-                    separated = false;
-                    break;
-                }
-            }
-            if (!separated) continue;
-
-            float scale = 1.45F + random.nextFloat() * 0.30F;
-            float footprint = scale * 1.30F;
-            BlockState material = sampleFragmentMaterial(level, blockX, groundY, blockZ);
-            RockMesh mesh = createRockMesh(new Random(random.nextLong()), sizeClass);
-            float visualGroundY = (float) Math.max(centerY - 3.0D, groundY);
-            float worldY = visualGroundY + 0.48F + scale * 0.18F;
-            GROUND_FRAGMENTS.add(new GroundFragment(
-                    worldX, worldY, worldZ, scale,
-                    random.nextFloat() * 360.0F,
-                    randomSignedFragmentTilt(random),
-                    randomSignedFragmentTilt(random),
-                    random.nextFloat() * (float) (Math.PI * 2.0D),
-                    0.010F, footprint, material, mesh));
-        }
-
-        // Last-resort fill: keep the target count deterministic if a dimension
-        // has no terrain heightmap at all. These anchors sit around the player.
-        while (GROUND_FRAGMENTS.size() < count) {
-            int index = GROUND_FRAGMENTS.size();
-            float angle = baseAngle + (float) (Math.PI * 2.0D * index / count);
-            double radius = ringRadii[index < innerCount ? 0 : index < innerCount + middleCount ? 1 : 2];
-            float worldX = (float) (centerX + Math.cos(angle) * radius);
-            float worldZ = (float) (centerZ + Math.sin(angle) * radius);
-            int blockX = (int) Math.floor(worldX);
-            int blockZ = (int) Math.floor(worldZ);
-            int groundY = (int) Math.floor(centerY) - 1;
-            float scale = 1.45F + random.nextFloat() * 0.30F;
-            BlockState material = sampleFragmentMaterial(level, blockX, groundY, blockZ);
-            RockMesh mesh = createRockMesh(new Random(random.nextLong()), sizeClass);
-            GROUND_FRAGMENTS.add(new GroundFragment(
-                    worldX, (float) Math.max(centerY - 3.0D, groundY) + 0.48F + scale * 0.18F,
-                    worldZ, scale, random.nextFloat() * 360.0F,
-                    randomSignedFragmentTilt(random), randomSignedFragmentTilt(random),
-                    random.nextFloat() * (float) (Math.PI * 2.0D),
-                    0.010F, scale * 1.30F, material, mesh));
         }
     }
 
     /** Children inherit the already-created slab positions; this does not resample terrain. */
+    /** Every large surface plate splits into 3 medium plates, then 8 chips per medium. */
     private static void createFragmentCascade(Random random) {
         MEDIUM_FRAGMENTS.clear();
         SMALL_FRAGMENTS.clear();
+
         for (GroundFragment parent : GROUND_FRAGMENTS) {
+            float baseAngle = random.nextFloat() * (float) (Math.PI * 2.0D);
             for (int i = 0; i < MEDIUM_SHARDS_PER_LARGE; i++) {
-                float angle = parent.yaw * ((float) Math.PI / 180.0F)
+                float angle = baseAngle
                         + (float) (Math.PI * 2.0D * i / MEDIUM_SHARDS_PER_LARGE)
-                        + (random.nextFloat() - 0.5F) * 0.54F;
-                float startR = parent.scale * (0.18F + random.nextFloat() * 0.07F);
-                float endR = parent.scale * (0.56F + random.nextFloat() * 0.16F);
+                        + (random.nextFloat() - 0.5F) * 0.40F;
+                float startR = parent.scale * (0.025F + random.nextFloat() * 0.035F);
+                float endR = parent.scale * (0.22F + random.nextFloat() * 0.14F);
                 float sx = parent.x + (float) Math.cos(angle) * startR;
-                float sy = parent.y + (random.nextFloat() - 0.5F) * 0.12F;
+                float sy = parent.y + (random.nextFloat() - 0.5F) * 0.035F;
                 float sz = parent.z + (float) Math.sin(angle) * startR;
                 float ex = parent.x + (float) Math.cos(angle) * endR;
-                float ey = parent.y + 0.10F + random.nextFloat() * 0.16F;
+                float ey = parent.y + 0.06F + random.nextFloat() * 0.13F;
                 float ez = parent.z + (float) Math.sin(angle) * endR;
-                float scale = parent.scale * (0.38F + random.nextFloat() * 0.08F);
-                RockMesh mesh = createRockMesh(new Random(random.nextLong()), 1);
+                float scale = parent.scale * (0.38F + random.nextFloat() * 0.10F);
+                RockMesh mesh = createFractureSlabMesh(new Random(random.nextLong()), 1);
                 MEDIUM_FRAGMENTS.add(new FragmentShard(sx, sy, sz, ex, ey, ez, scale,
-                        random.nextFloat() * 360.0F, randomSignedFragmentTilt(random) * 0.70F,
-                        randomSignedFragmentTilt(random) * 0.70F, parent.material, mesh));
+                        random.nextFloat() * 360.0F,
+                        randomSignedFragmentTilt(random) * 0.60F,
+                        randomSignedFragmentTilt(random) * 0.60F, parent.material, mesh));
             }
         }
+
         for (FragmentShard parent : MEDIUM_FRAGMENTS) {
+            float baseAngle = random.nextFloat() * (float) (Math.PI * 2.0D);
             for (int i = 0; i < SMALL_SHARDS_PER_MEDIUM; i++) {
-                float angle = (float) (Math.PI * i) + random.nextFloat() * 0.9F;
-                float startR = 0.02F + random.nextFloat() * 0.05F;
-                float endR = 0.24F + random.nextFloat() * 0.26F;
+                float angle = baseAngle
+                        + random.nextFloat() * (float) (Math.PI * 2.0D)
+                        + (float) (Math.PI * 2.0D * i / SMALL_SHARDS_PER_MEDIUM);
+                float startR = parent.scale * (0.025F + random.nextFloat() * 0.045F);
+                float endR = parent.scale * (0.30F + random.nextFloat() * 0.32F);
                 float sx = parent.endX + (float) Math.cos(angle) * startR;
-                float sy = parent.endY + (random.nextFloat() - 0.5F) * 0.07F;
+                float sy = parent.endY + (random.nextFloat() - 0.5F) * 0.035F;
                 float sz = parent.endZ + (float) Math.sin(angle) * startR;
                 float ex = parent.endX + (float) Math.cos(angle) * endR;
-                float ey = parent.endY + (random.nextFloat() - 0.48F) * 0.25F;
+                float ey = parent.endY + (random.nextFloat() - 0.5F) * parent.scale * 0.32F;
                 float ez = parent.endZ + (float) Math.sin(angle) * endR;
-                float scale = parent.scale * (0.34F + random.nextFloat() * 0.09F);
-                RockMesh mesh = createRockMesh(new Random(random.nextLong()), 2);
+                float scale = parent.scale * (0.30F + random.nextFloat() * 0.16F);
+                RockMesh mesh = createFractureSlabMesh(new Random(random.nextLong()), 2);
                 SMALL_FRAGMENTS.add(new FragmentShard(sx, sy, sz, ex, ey, ez, scale,
-                        random.nextFloat() * 360.0F, randomSignedFragmentTilt(random) * 0.48F,
-                        randomSignedFragmentTilt(random) * 0.48F, parent.material, mesh));
+                        random.nextFloat() * 360.0F,
+                        randomSignedFragmentTilt(random) * 0.80F,
+                        randomSignedFragmentTilt(random) * 0.80F, parent.material, mesh));
             }
         }
     }
+
+    /**
+     * Build a thin, irregular plate with pointed polygon edges. Large plates
+     * retain the source block's top texture; medium pieces and chips inherit it.
+     */
+    private static RockMesh createFractureSlabMesh(Random random, int sizeClass) {
+        int sides = sizeClass == 2 ? 3 + random.nextInt(2) : 3 + random.nextInt(3);
+        float halfX = sizeClass == 0 ? 0.50F + random.nextFloat() * 0.12F
+                : sizeClass == 1 ? 0.55F + random.nextFloat() * 0.18F
+                : 0.50F + random.nextFloat() * 0.18F;
+        float halfZ = sizeClass == 0 ? 0.50F + random.nextFloat() * 0.12F
+                : sizeClass == 1 ? 0.54F + random.nextFloat() * 0.18F
+                : 0.48F + random.nextFloat() * 0.18F;
+        float thickness = sizeClass == 0 ? 0.16F + random.nextFloat() * 0.08F
+                : sizeClass == 1 ? 0.18F + random.nextFloat() * 0.10F
+                : 0.20F + random.nextFloat() * 0.12F;
+        float phase = random.nextFloat() * (float) (Math.PI * 2.0D);
+        int tipSide = random.nextInt(sides);
+        float[][] vertices = new float[sides * 2 + 2][3];
+
+        for (int side = 0; side < sides; side++) {
+            float angle = phase + (float) (Math.PI * 2.0D * side / sides)
+                    + (random.nextFloat() - 0.5F) * 0.20F;
+            float radius = 0.76F + random.nextFloat() * 0.34F;
+            if (side == tipSide) radius += 0.18F + random.nextFloat() * 0.18F;
+            float x = (float) Math.cos(angle) * halfX * radius;
+            float z = (float) Math.sin(angle) * halfZ * radius;
+            float topY = thickness * (0.14F + random.nextFloat() * 0.46F);
+            float bottomY = -thickness * (0.24F + random.nextFloat() * 0.48F);
+            vertices[side] = new float[] {x, topY, z};
+            vertices[sides + side] = new float[] {
+                    x * (0.90F + random.nextFloat() * 0.08F),
+                    bottomY,
+                    z * (0.90F + random.nextFloat() * 0.08F)
+            };
+        }
+
+        int topCenter = sides * 2;
+        int bottomCenter = topCenter + 1;
+        vertices[topCenter] = new float[] {0.0F, thickness * 0.34F, 0.0F};
+        vertices[bottomCenter] = new float[] {0.0F, -thickness * 0.38F, 0.0F};
+
+        int[][] faces = new int[sides * 4][3];
+        int face = 0;
+        for (int side = 0; side < sides; side++) {
+            int next = (side + 1) % sides;
+            int topA = side;
+            int topB = next;
+            int bottomA = sides + side;
+            int bottomB = sides + next;
+            faces[face++] = new int[] {topCenter, topA, topB};
+            faces[face++] = new int[] {bottomCenter, bottomB, bottomA};
+            faces[face++] = new int[] {topA, bottomA, bottomB};
+            faces[face++] = new int[] {topA, bottomB, topB};
+        }
+        return new RockMesh(vertices, faces, new RockCrack[0]);
+    }
+
     private static float randomSignedFragmentTilt(Random random) {
         float magnitude = random.nextFloat() < 0.76F
                 ? 9.0F + random.nextFloat() * 18.0F
@@ -989,22 +886,28 @@ public final class TimeEraseFractureEffect {
         if (alphaByte <= 0) return;
 
         VertexConsumer consumer = buffer.getBuffer(ROCK_RENDER_TYPE);
-        float maxDistanceSquared = (RADIUS + 3.0F) * (RADIUS + 3.0F);
+        float maxDistanceSquared = (FRAGMENT_RADIUS + 3.0F) * (FRAGMENT_RADIUS + 3.0F);
+        Map<BlockState, TextureAtlasSprite> spriteCache = new HashMap<>(16);
 
         for (GroundFragment fragment : fragments) {
             double dx = fragment.x - camera.x;
             double dz = fragment.z - camera.z;
             if (dx * dx + dz * dz > maxDistanceSquared) continue;
+            if (!isInView(fragment.x, fragment.y, fragment.z, camera)) continue;
 
-            TextureAtlasSprite sprite = minecraft.getBlockRenderer()
-                    .getBlockModelShaper()
-                    .getBlockModel(fragment.material)
-                    .getParticleIcon();
+            TextureAtlasSprite sprite = spriteCache.get(fragment.material);
             if (sprite == null) {
                 sprite = minecraft.getBlockRenderer()
                         .getBlockModelShaper()
-                        .getBlockModel(Blocks.STONE.defaultBlockState())
+                        .getBlockModel(fragment.material)
                         .getParticleIcon();
+                if (sprite == null) {
+                    sprite = minecraft.getBlockRenderer()
+                            .getBlockModelShaper()
+                            .getBlockModel(Blocks.STONE.defaultBlockState())
+                            .getParticleIcon();
+                }
+                if (sprite != null) spriteCache.put(fragment.material, sprite);
             }
             if (sprite == null) continue;
 

@@ -801,7 +801,7 @@ public final class TimeEraseFractureEffect {
         SMALL_FRAGMENTS.clear();
 
         int largeCount = GROUND_FRAGMENTS.size();
-        int mediumCount = Math.min(MAX_MEDIUM_FRAGMENT_COUNT, largeCount + largeCount / 2);
+        int mediumCount = Math.min(MAX_MEDIUM_FRAGMENT_COUNT, largeCount * 2);
         for (int i = 0; i < mediumCount; i++) {
             int parentIndex = Math.min(largeCount - 1,
                     (int) ((long) i * largeCount / mediumCount));

@@ -616,7 +616,10 @@ public final class TimeEraseFractureEffect {
 
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource buffer,
                               Camera camera, float partialTick) {
-        if (!effectActive || !ClientUtil.isUsingTimeErase || !ClientUtil.renderTimeErase()) return;
+        // effectActive is the rising-edge latch; renderTimeErase keeps the
+        // short visual tail alive. Do not gate mesh rendering on isUsingTimeErase,
+        // which is reset independently when the ability input stops.
+        if (!effectActive || !ClientUtil.renderTimeErase()) return;
         float time = elapsedTicks + partialTick;
         if (time < FRAGMENT_REVEAL_TICK || time >= FRAGMENT_END_TICK
                 || (GROUND_FRAGMENTS.isEmpty()

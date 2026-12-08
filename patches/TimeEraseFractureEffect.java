@@ -81,11 +81,10 @@ public final class TimeEraseFractureEffect {
     private static final float BLOCK_BRIGHTEN_MULTIPLIER = 1.85F;
     // The existing white flash remains at 1.75 s; fracture geometry is visible immediately.
     private static final int FRAGMENT_REVEAL_TICK = 35;
-    private static final int LARGE_TO_MEDIUM_END_TICK = 51; // 2.55 s
+    private static final int MEDIUM_TO_SMALL_START_TICK = 51; // 2.55 s
     private static final int MEDIUM_TO_SMALL_END_TICK = 61; // 3.05 s
     private static final int SMALL_FRAGMENT_FADE_START_TICK = 71; // 3.55 s
     private static final int FRAGMENT_END_TICK = 80; // 4.00 s
-    private static final int LARGE_HANDOFF_TICKS = 8;
     private static final int MEDIUM_HANDOFF_TICKS = 5;
     private static final int MEDIUM_SHARDS_PER_LARGE = 3;
     private static final int SMALL_SHARDS_PER_MEDIUM = 2;
@@ -139,6 +138,8 @@ public final class TimeEraseFractureEffect {
     private static boolean previousAbilityActive;
     private static boolean effectActive;
     private static boolean customThemePlayed;
+    private static boolean shatterSoundPlayed;
+    private static boolean playingScheduledActivationSound;
     private static boolean rocksCreated;
     private static boolean groundCracksCreated;
     private static boolean crackNetworkCreated;
@@ -180,6 +181,8 @@ public final class TimeEraseFractureEffect {
                 stopTheme();
                 restoreWorldAudio();
                 effectActive = false;
+                shatterSoundPlayed = false;
+                playingScheduledActivationSound = false;
                 BLOCKS.clear();
                 GROUND_ANCHORS.clear();
                 ROCKS.clear();
@@ -195,6 +198,18 @@ public final class TimeEraseFractureEffect {
                 FUTURE_PARTICLE_TIMES.clear();
             } else {
                 elapsedTicks++;
+
+                // Play the original activation recording on the same client tick as the flash.
+                if (!shatterSoundPlayed && elapsedTicks >= FRAGMENT_REVEAL_TICK) {
+                    shatterSoundPlayed = true;
+                    playingScheduledActivationSound = true;
+                    try {
+                        Minecraft.getInstance().getSoundManager().play(
+                                SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_FULL_EVENT, 1.0F));
+                    } finally {
+                        playingScheduledActivationSound = false;
+                    }
+                }
 
                 // Keep the established Diavolo theme start/stop timing.
                 if (abilityActive && !customThemePlayed && elapsedTicks >= CUSTOM_THEME_TICK) {
@@ -228,6 +243,8 @@ public final class TimeEraseFractureEffect {
         elapsedTicks = 0;
         effectStartNanos = System.nanoTime();
         effectActive = true;
+        shatterSoundPlayed = false;
+        playingScheduledActivationSound = false;
         createGroundFragments(level, player);
         customThemePlayed = false;
         rocksCreated = false;
@@ -259,6 +276,8 @@ public final class TimeEraseFractureEffect {
         previousAbilityActive = false;
         effectActive = false;
         customThemePlayed = false;
+        shatterSoundPlayed = false;
+        playingScheduledActivationSound = false;
         rocksCreated = false;
         groundCracksCreated = false;
         groundCrackBuildIndex = 0;
@@ -384,6 +403,19 @@ public final class TimeEraseFractureEffect {
      * category through the still-active MASTER output.
      */
     public static SoundInstance routeTimeEraseSound(SoundInstance sound) {
+        if (sound == null) return null;
+        if (sound.getLocation().equals(ModSounds.TIME_ERASE_FULL_ID)
+                && !playingScheduledActivationSound) {
+            LocalPlayer player = Minecraft.getInstance().player;
+            if (player != null) {
+                double dx = sound.getX() - player.getX();
+                double dy = sound.getY() - (player.getY() + player.getBbHeight() * 0.5D);
+                double dz = sound.getZ() - player.getZ();
+                boolean localActivation = effectActive || ClientUtil.isUsingTimeErase
+                        || dx * dx + dy * dy + dz * dz <= 9.0D;
+                if (localActivation) return null;
+            }
+        }
         if (!worldAudioMuted && !ClientUtil.isUsingTimeErase) return sound;
         if (!isAllowedTimeEraseSound(sound)) return null;
         if (sound.getSource() == SoundSource.MASTER) return sound;
@@ -615,28 +647,29 @@ public final class TimeEraseFractureEffect {
 
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource buffer,
                               Camera camera, float partialTick) {
-        if (!effectActive || !ClientUtil.renderTimeErase()) return;
+        if (!effectActive) return;
         float time = elapsedTicks + partialTick;
-        if (time < FRAGMENT_REVEAL_TICK || time >= FRAGMENT_END_TICK || GROUND_FRAGMENTS.isEmpty()) return;
+        if (time < FRAGMENT_REVEAL_TICK || time >= FRAGMENT_END_TICK || MEDIUM_FRAGMENTS.isEmpty()) return;
         View view = new View(camera);
-        float largeProgress = clamp01((time - FRAGMENT_REVEAL_TICK)
-                / (float) (LARGE_TO_MEDIUM_END_TICK - FRAGMENT_REVEAL_TICK));
-        if (time < LARGE_TO_MEDIUM_END_TICK) {
-            float fade = clamp01((time - FRAGMENT_REVEAL_TICK) / (float) LARGE_HANDOFF_TICKS);
-            renderGroundFragments(poseStack, buffer, view, time, 1.0F - fade);
-            renderFragmentShards(MEDIUM_FRAGMENTS, poseStack, buffer, view, time, largeProgress, fade);
+        float mediumProgress = clamp01((time - FRAGMENT_REVEAL_TICK)
+                / (float) (MEDIUM_TO_SMALL_START_TICK - FRAGMENT_REVEAL_TICK));
+
+        // At the white flash the large slabs are already gone: all medium
+        // angular fragments become visible immediately, independently spaced.
+        if (time < MEDIUM_TO_SMALL_START_TICK) {
+            renderFragmentShards(MEDIUM_FRAGMENTS, poseStack, buffer, view, time, mediumProgress, 1.0F);
             return;
         }
         if (time < MEDIUM_TO_SMALL_END_TICK) {
-            float fade = clamp01((time - LARGE_TO_MEDIUM_END_TICK) / (float) MEDIUM_HANDOFF_TICKS);
-            float smallProgress = clamp01((time - LARGE_TO_MEDIUM_END_TICK)
-                    / (float) (SMALL_FRAGMENT_FADE_START_TICK - LARGE_TO_MEDIUM_END_TICK));
+            float fade = clamp01((time - MEDIUM_TO_SMALL_START_TICK) / (float) MEDIUM_HANDOFF_TICKS);
+            float smallProgress = clamp01((time - MEDIUM_TO_SMALL_START_TICK)
+                    / (float) (SMALL_FRAGMENT_FADE_START_TICK - MEDIUM_TO_SMALL_START_TICK));
             renderFragmentShards(MEDIUM_FRAGMENTS, poseStack, buffer, view, time, 1.0F, 1.0F - fade);
             renderFragmentShards(SMALL_FRAGMENTS, poseStack, buffer, view, time, smallProgress, fade);
             return;
         }
-        float smallProgress = clamp01((time - LARGE_TO_MEDIUM_END_TICK)
-                / (float) (SMALL_FRAGMENT_FADE_START_TICK - LARGE_TO_MEDIUM_END_TICK));
+        float smallProgress = clamp01((time - MEDIUM_TO_SMALL_START_TICK)
+                / (float) (SMALL_FRAGMENT_FADE_START_TICK - MEDIUM_TO_SMALL_START_TICK));
         float alpha = time < SMALL_FRAGMENT_FADE_START_TICK ? 1.0F
                 : 1.0F - clamp01((time - SMALL_FRAGMENT_FADE_START_TICK)
                         / (float) (FRAGMENT_END_TICK - SMALL_FRAGMENT_FADE_START_TICK));
@@ -759,7 +792,9 @@ public final class TimeEraseFractureEffect {
                 // Keep the slab bodies partly embedded. Each one has its own
                 // independent pitch and roll, so opposite edges bite into/lift
                 // from the ground rather than all lying on a flat plane.
-                float worldY = groundY + 0.16F + scale * 0.14F;
+                float visualGroundY = (float) Math.max(centerY - 3.0D,
+                        Math.min(centerY + 2.0D, groundY));
+                float worldY = visualGroundY + 0.16F + scale * 0.14F;
                 float yaw = random.nextFloat() * 360.0F;
                 float pitch = randomSignedFragmentTilt(random);
                 float roll = randomSignedFragmentTilt(random);
@@ -803,7 +838,9 @@ public final class TimeEraseFractureEffect {
 
                     BlockState material = sampleFragmentMaterial(level, blockX, groundY, blockZ);
                     RockMesh mesh = createRockMesh(new Random(random.nextLong()), sizeClass);
-                    float worldY = groundY + 0.16F + scale * 0.14F;
+                    float visualGroundY = (float) Math.max(centerY - 3.0D,
+                            Math.min(centerY + 2.0D, groundY));
+                    float worldY = visualGroundY + 0.16F + scale * 0.14F;
                     float yaw = random.nextFloat() * 360.0F;
                     float pitch = randomSignedFragmentTilt(random);
                     float roll = randomSignedFragmentTilt(random);
@@ -829,8 +866,8 @@ public final class TimeEraseFractureEffect {
                 float angle = parent.yaw * ((float) Math.PI / 180.0F)
                         + (float) (Math.PI * 2.0D * i / MEDIUM_SHARDS_PER_LARGE)
                         + (random.nextFloat() - 0.5F) * 0.54F;
-                float startR = 0.035F + random.nextFloat() * 0.09F;
-                float endR = parent.scale * (0.48F + random.nextFloat() * 0.18F);
+                float startR = parent.scale * (0.28F + random.nextFloat() * 0.12F);
+                float endR = parent.scale * (0.92F + random.nextFloat() * 0.20F);
                 float sx = parent.x + (float) Math.cos(angle) * startR;
                 float sy = parent.y + (random.nextFloat() - 0.5F) * 0.12F;
                 float sz = parent.z + (float) Math.sin(angle) * startR;
@@ -2770,6 +2807,10 @@ public final class TimeEraseFractureEffect {
         if (appliedCameraShake != 0.0F) {
             poseStack.translate(0.0D, appliedCameraShake, 0.0D);
         }
+    }
+
+    public static float getCameraShakeOffset(float partialTick) {
+        return cameraShake(partialTick);
     }
 
     public static void removeCameraShake(PoseStack poseStack) {

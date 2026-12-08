@@ -317,12 +317,11 @@ replace_once(
         roundabout$renderAnubisMemory($$1);""",
     "apply vertical Time Erase camera shake"
 )
-# Render custom meshes while LevelRenderer still has the camera rotation transform.
-# The LevelRenderer TAIL hook is too late: Minecraft has already popped that transform.
+# Render custom meshes at LevelRenderer TAIL with an independent, camera-correct pose stack.
+# The incoming PoseStack has already lost the camera rotation at TAIL, so reconstruct
+# the view transform explicitly and include the existing vertical shake offset.
 replace_once(
     renderer,
-    """    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
-            at = @At(value = "TAIL"))""",
     """    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;endLastBatch()V", ordinal = 1, shift = At.Shift.BEFORE))
     private void roundabout$renderTimeEraseDebris(PoseStack poseStack, float partialTick, long finishTimeNano,
@@ -333,7 +332,20 @@ replace_once(
 
     @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
             at = @At(value = "TAIL"))""",
-    "render debris before the second endLastBatch with camera transform active"
+    """    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
+            at = @At(value = "TAIL"))
+    private void roundabout$renderTimeEraseDebris(PoseStack poseStack, float partialTick, long finishTimeNano,
+                                                   boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer,
+                                                   LightTexture lightTexture, Matrix4f projectionMatrix, CallbackInfo ci) {
+        PoseStack debrisPoseStack = new PoseStack();
+        debrisPoseStack.translate(0.0D, TimeEraseFractureEffect.getCameraShakeOffset(partialTick), 0.0D);
+        debrisPoseStack.mulPose(camera.rotation());
+        TimeEraseFractureEffect.render(debrisPoseStack, this.renderBuffers.bufferSource(), camera, partialTick);
+    }
+
+    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
+            at = @At(value = "TAIL"))""",
+    "render debris at TAIL with reconstructed camera transform"
 )
 replace_once(
     renderer,

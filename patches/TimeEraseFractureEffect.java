@@ -679,8 +679,8 @@ public final class TimeEraseFractureEffect {
                 ^ 0x4B435F3344465247L;
         Random random = new Random(seed);
 
-        // Every selected exposed top block gets one large plate. The cascade
-        // is deterministic for this activation and never modifies world blocks.
+        // Selected exposed top-surface columns seed individual large 3D boulders.
+        // The cascade is deterministic and never modifies world blocks.
         createSurfaceBlockFragments(level, random);
         createFragmentCascade(random);
     }
@@ -1990,8 +1990,8 @@ public final class TimeEraseFractureEffect {
             }
         }
 
-        // Only a portion of large and medium fragments receive chipped,
-        // slightly pointed corners; the overall silhouettes remain broad slabs.
+        // Only a portion of large and medium chunks receive chipped,
+        // slightly pointed corners; all remain volumetric fractured rocks.
         boolean sharpenedEdges = sizeClass == 0
                 ? random.nextFloat() < 0.42F
                 : sizeClass == 1 && random.nextFloat() < 0.32F;

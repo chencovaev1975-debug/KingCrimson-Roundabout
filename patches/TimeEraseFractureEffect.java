@@ -690,8 +690,8 @@ public final class TimeEraseFractureEffect {
     }
 
     /**
-     * Sample exposed ground columns, then distribute up to 100 massive, chunky 3D
-     * rocks around the player while keeping the camera-forward view corridor clear.
+     * Sample exposed ground columns in every direction around the player, then
+     * distribute up to 100 massive, chunky 3D rocks across the scene.
      */
     private static void createSurfaceBlockFragments(ClientLevel level, Random random) {
         int centerBlockX = (int) Math.floor(centerX);
@@ -2808,9 +2808,9 @@ public final class TimeEraseFractureEffect {
     }
 
     /**
-     * Keep a live, camera-relative debris-free corridor. The exclusion accounts
-     * for the visible radius of each mesh, not just its center point, so the
-     * edge of a 3–6 block boulder cannot intrude into the central view.
+     * Keep the immediate camera space clear. The exclusion accounts for each
+     * mesh's visible radius, not just its center point, while leaving the entire
+     * forward view available for debris at a readable distance.
      */
     private static boolean isInsideCameraClearZone(double x, double z, View view,
                                                     float fragmentScale) {

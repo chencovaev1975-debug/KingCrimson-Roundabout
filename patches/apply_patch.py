@@ -317,12 +317,23 @@ replace_once(
         roundabout$renderAnubisMemory($$1);""",
     "apply vertical Time Erase camera shake"
 )
-# Render the debris inside Roundabout's existing camera-relative world pass.
-# This hook is BEFORE the first endLastBatch: its PoseStack still carries the
-# active LevelRenderer camera transform, exactly as Roundabout's ghost entities do.
+# Move the lead hook to immediately AFTER the first opaque-world batch flush.
+# Its PoseStack still carries the active camera transform, but fragment meshes are
+# now drawn after terrain so the opaque terrain pass cannot paint over them.
 replace_once(
     renderer,
-    """    private void roundabout$renderLevelLead(PoseStack $$0, float partialTick, long $$2, boolean $$3,
+    """    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;endLastBatch()V",ordinal = 0,shift = At.Shift.BEFORE))
+    private void roundabout$renderLevelLead""",
+    """    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
+            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;endLastBatch()V",ordinal = 0,shift = At.Shift.AFTER))
+    private void roundabout$renderLevelLead""",
+    "render debris after the opaque world batch"
+)
+
+replace_once(
+    renderer,
+    """    private void roundabout$renderLevelLead(PoseStack $0, float partialTick, long $2, boolean $3,
                                         Camera $$4, GameRenderer $$5, LightTexture $$6,
                                         Matrix4f matrix, CallbackInfo ci) {
 
@@ -331,8 +342,7 @@ replace_once(
                                         Camera $$4, GameRenderer $$5, LightTexture $$6,
                                         Matrix4f matrix, CallbackInfo ci) {
 
-        // Render with the live camera-relative PoseStack before vanilla flushes
-        // the first world batch. Do not reconstruct or apply camera rotation twice.
+        // Keep the live camera-relative PoseStack after the opaque world batch flush.
         TimeEraseFractureEffect.render($$0, this.renderBuffers.bufferSource(), $$4, partialTick);
 
         Player player = Minecraft.getInstance().player;""",

@@ -657,8 +657,8 @@ public final class TimeEraseFractureEffect {
     private static float clamp01(float value) { return Math.max(0.0F, Math.min(1.0F, value)); }
 
     /**
-     * Generate separate volumetric low-poly fragments across a 30-block field.
-     * Each fragment owns unique vertices, faces, scale, material and 3-axis orientation.
+     * Generate the bounded large/medium/small stone-fragment set across a 13-block radius.
+     * The total number of visible debris meshes never exceeds 300.
      */
     private static void createGroundFragments(ClientLevel level, LocalPlayer player) {
         GROUND_FRAGMENTS.clear();
@@ -823,8 +823,8 @@ public final class TimeEraseFractureEffect {
     }
 
     /**
-     * Build a thin, irregular plate with pointed polygon edges. Large plates
-     * retain the source block's top texture; medium pieces and chips inherit it.
+     * Build a thin, irregular plate with pointed polygon edges.
+     * All tiers use the same neutral stone atlas material.
      */
     private static RockMesh createFractureSlabMesh(Random random, int sizeClass) {
         int sides = sizeClass == 0 ? 4 + random.nextInt(3)

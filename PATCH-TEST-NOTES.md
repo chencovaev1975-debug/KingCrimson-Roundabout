@@ -1,33 +1,34 @@
-# Time Erase oversized stone debris
+# Time Erase massive 3D rock breakup
 
 ## Scope
 
-- Only debris generation, geometry, visibility and breakup timing are changed.
+- Only debris generation, geometry, mesh rendering and breakup timing are changed.
 - The pink transition, Stand/character visuals, aura, sound routing, camera shake, existing world-crack network and hide-world timing are untouched.
 
-## Reference-matched appearance
+## Shape and placement
 
-- The debris field spans a 13-block radius around the player.
-- The visible effect is capped at **300 total meshes**: up to 200 large slabs, 65 medium plates and 35 small chips.
-- Large pieces are wide, thin, irregular 3D stone plates, generally several blocks across, with 4–6 angular sides and visible thickness.
-- Most slabs stay just above the broken surface; a smaller share rises into the air at varied heights and tilts.
-- All fragments use a neutral dark-grey stone texture and grayscale face shading. There is no purple underglow or colored emissive light beneath them.
-- Dark gaps between separated slabs reveal the already-hidden world/void.
+- The debris field is sampled from exposed ground columns in a 13-block radius.
+- Large pieces are **volumetric irregular boulders**, built from three offset vertex rings, a thick central body, top/bottom caps and connected chipped facets.
+- The large mesh profiles have substantial height and depth; they are not thin plates or flat sheets.
+- Large chunks are scaled to roughly 3–6 blocks wide, with different width/height/depth proportions and varied rotation.
+- Most chunks remain close to the fractured surface; a smaller share rises into the air at varied heights.
+- Neutral stone material and grayscale face shading are used; there is no purple underglow.
 
-## Breakup sequence
+## Hard debris limit and cascade
 
-- 1.75 s (tick 35): large slabs appear with the existing white flash.
-- 1.90–2.40 s (ticks 38–48): selected medium plates peel away while the large slabs remain visible.
-- 2.40–2.90 s (ticks 48–58): 35 small chips appear as accents; large slabs remain the dominant visual mass.
-- 3.40–4.00 s (ticks 68–80): all debris fades away.
+- Maximum generated mesh count: **300 total**.
+- Up to 100 large boulders.
+- Up to 140 medium 3D chunks.
+- Up to 60 smaller angular fragments.
+- 1.75 s (tick 35): large boulders appear.
+- 1.95–2.50 s (ticks 39–50): large boulders shrink/fade while medium chunks move apart from their parent positions.
+- 2.50–2.90 s (ticks 50–58): medium chunks shrink/fade while small fragments emerge.
+- 3.40–4.00 s (ticks 68–80): remaining debris fades out.
+- Medium/small children use the same connected 3D rock mesh generator, at smaller scales.
 
-## Performance safeguards
+## Performance and verification
 
-- The generated fragment lists have a hard combined ceiling of 300 meshes; the previous multi-thousand-chip cascade is removed.
-- The renderer keeps distance and camera-forward visibility checks.
-- Geometry is low-poly; large pieces use broad, thin polygon meshes rather than detailed block models or vanilla block particles.
-
-## Verification
-
+- The previous thousands-of-chips cascade is removed; the three fragment lists are capped at 300 meshes combined.
+- The fragment renderer uses distance/view checks and a single translucent block-atlas pass per tier.
 - GitHub Actions verifies patch application, source compatibility and JAR packaging.
-- It does not measure live-game FPS or prove the final in-game appearance. Those still require a Minecraft gameplay test.
+- Build success does not prove in-game visual fidelity or FPS; those still need a live Minecraft gameplay test.

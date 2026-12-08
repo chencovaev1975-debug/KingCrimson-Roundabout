@@ -81,16 +81,16 @@ public final class TimeEraseFractureEffect {
     private static final float BLOCK_BRIGHTEN_MULTIPLIER = 1.85F;
     // Massive 3D boulders split into medium rock chunks, then smaller broken pieces.
     // The three generated tiers have a hard combined ceiling of exactly 300 meshes.
-    private static final int FRAGMENT_REVEAL_TICK = 33; // 1.65 s
-    // Keep the large boulders whole until the white flash, then visibly crumble them.
-    private static final int LARGE_TO_MEDIUM_START_TICK = 35;
-    private static final int LARGE_TO_MEDIUM_END_TICK = 38;
-    // Medium chunks begin crumbling at 2.50 s and finish by 2.80 s.
-    private static final int MEDIUM_TO_SMALL_START_TICK = 50;
-    private static final int MEDIUM_TO_SMALL_END_TICK = 56;
-    // Small fragments then fade slowly from 2.80 s through 4.00 s.
-    private static final int SMALL_FRAGMENT_FADE_START_TICK = 56;
-    private static final int FRAGMENT_END_TICK = 80;
+    private static final int FRAGMENT_REVEAL_TICK = 35; // 1.75 s
+    // Large boulders begin crumbling at exactly 1.90 s and finish by 2.30 s.
+    private static final int LARGE_TO_MEDIUM_START_TICK = 38;
+    private static final int LARGE_TO_MEDIUM_END_TICK = 46;
+    // Medium chunks begin crumbling at exactly 2.30 s; small pieces emerge by 2.60 s.
+    private static final int MEDIUM_TO_SMALL_START_TICK = 46;
+    private static final int MEDIUM_TO_SMALL_END_TICK = 52;
+    // Medium and small chunks remain together, then disappear by exactly 3.30 s.
+    private static final int SMALL_FRAGMENT_FADE_START_TICK = 58;
+    private static final int FRAGMENT_END_TICK = 66;
     // 60 large -> 150 medium -> 90 small: enough child pieces to read as real breakup.
     // The full cascade remains capped at 300 rendered meshes.
     private static final int MAX_GROUND_FRAGMENT_COUNT = 60;
@@ -653,14 +653,14 @@ public final class TimeEraseFractureEffect {
 
         // Stage 2: medium 3D rock chunks move apart from the large boulders,
         // then themselves break up and disappear as the small fragments emerge.
-        float mediumAlpha = largeToMedium * (1.0F - mediumToSmall);
+        float mediumAlpha = largeToMedium * finalFade;
         if (mediumAlpha > 0.0F) {
+            // Medium rocks remain alongside their child fragments until the common fade.
             renderFragmentShards(MEDIUM_FRAGMENTS, poseStack, buffer, view, time,
-                    largeToMedium, mediumAlpha, 1.0F - mediumToSmall * 0.52F);
+                    largeToMedium, mediumAlpha, 1.0F - mediumToSmall * 0.18F);
         }
 
-        // Stage 3: the small fragments appear from the medium chunks and are
-        // the only remaining debris before the complete fade-out.
+        // Stage 3: small fragments emerge at 2.30 s and remain beside medium chunks.
         float smallAlpha = mediumToSmall * finalFade;
         if (smallAlpha > 0.0F) {
             renderFragmentShards(SMALL_FRAGMENTS, poseStack, buffer, view, time,
@@ -735,7 +735,7 @@ public final class TimeEraseFractureEffect {
         java.util.Collections.shuffle(candidates, random);
         List<BlockSnapshot> selected = new ArrayList<>(MAX_GROUND_FRAGMENT_COUNT);
 
-        // Reserve a small, low-profile rubble field around the player's feet.
+        // Reserve a small field of LARGE, broad, low-profile boulders around the player's feet.
         // Sorting by distance guarantees the column under the player is selected
         // first whenever it is a valid exposed surface block.
         List<BlockSnapshot> innerCandidates = new ArrayList<>();
@@ -752,12 +752,14 @@ public final class TimeEraseFractureEffect {
             return Integer.compare(adx * adx + adz * adz, bdx * bdx + bdz * bdz);
         });
         for (BlockSnapshot candidate : innerCandidates) {
-            if (selected.size() >= 16) break;
+            // A central boulder and a few separate surrounding masses, not a carpet
+            // of overlapping pebbles.
+            if (selected.size() >= 5) break;
             boolean tooClose = false;
             for (BlockSnapshot previous : selected) {
                 double dx = candidate.x - previous.x;
                 double dz = candidate.z - previous.z;
-                if (dx * dx + dz * dz < 0.90D) {
+                if (dx * dx + dz * dz < 7.0D) {
                     tooClose = true;
                     break;
                 }
@@ -791,12 +793,12 @@ public final class TimeEraseFractureEffect {
             int dz = source.z - (int) Math.floor(centerZ);
             boolean underfoot = dx * dx + dz * dz <= 9;
 
-            // Under the player, use compact low rubble rather than eye-level boulders.
-            // The rest of the 13-block field keeps the full 3D boulder scale.
+            // Under the player, use full-size, wide 3D boulders with a squat profile.
+            // They are thick enough to read as rocks, but their height stays below the view.
             float scale = underfoot
-                    ? 0.48F + random.nextFloat() * 0.12F
+                    ? 1.65F + random.nextFloat() * 0.22F
                     : 1.65F + random.nextFloat() * 0.55F;
-            RockMesh mesh = createRockMesh(new Random(random.nextLong()), underfoot ? 2 : 0);
+            RockMesh mesh = createRockMesh(new Random(random.nextLong()), underfoot ? 3 : 0);
 
             // Compute the floor contact after the actual small pitch/roll is known.
             float yaw = random.nextFloat() * 360.0F;
@@ -2031,7 +2033,7 @@ public final class TimeEraseFractureEffect {
                     : choice < 9 ? 5
                     : choice == 9 ? 1 : 3;
         } else {
-            profile = random.nextInt(sizeClass == 1 ? 6 : 5);
+            profile = random.nextInt(sizeClass == 1 || sizeClass == 3 ? 6 : 5);
         }
 
         if (sizeClass == 0) {
@@ -2061,6 +2063,34 @@ public final class TimeEraseFractureEffect {
                 halfX = 1.18F + random.nextFloat() * 0.34F;
                 halfY = 0.54F + random.nextFloat() * 0.24F;
                 halfZ = 0.58F + random.nextFloat() * 0.25F;
+            }
+        } else if (sizeClass == 3) {
+            // Large underfoot boulders: broad footprint and real 3D thickness,
+            // but a low silhouette so they never rise into the first-person view.
+            if (profile == 0) {
+                halfX = 0.95F + random.nextFloat() * 0.28F;
+                halfY = 0.28F + random.nextFloat() * 0.08F;
+                halfZ = 0.76F + random.nextFloat() * 0.24F;
+            } else if (profile == 1) {
+                halfX = 0.72F + random.nextFloat() * 0.22F;
+                halfY = 0.30F + random.nextFloat() * 0.08F;
+                halfZ = 1.02F + random.nextFloat() * 0.28F;
+            } else if (profile == 2) {
+                halfX = 1.08F + random.nextFloat() * 0.25F;
+                halfY = 0.26F + random.nextFloat() * 0.08F;
+                halfZ = 0.58F + random.nextFloat() * 0.20F;
+            } else if (profile == 3) {
+                halfX = 0.84F + random.nextFloat() * 0.26F;
+                halfY = 0.30F + random.nextFloat() * 0.08F;
+                halfZ = 0.84F + random.nextFloat() * 0.26F;
+            } else if (profile == 4) {
+                halfX = 0.88F + random.nextFloat() * 0.28F;
+                halfY = 0.28F + random.nextFloat() * 0.08F;
+                halfZ = 0.68F + random.nextFloat() * 0.22F;
+            } else {
+                halfX = 1.12F + random.nextFloat() * 0.28F;
+                halfY = 0.25F + random.nextFloat() * 0.07F;
+                halfZ = 0.68F + random.nextFloat() * 0.22F;
             }
         } else {
             // Medium and small children keep a compact scale, but retain the

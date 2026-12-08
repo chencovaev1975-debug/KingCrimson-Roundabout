@@ -1912,11 +1912,9 @@ public final class TimeEraseFractureEffect {
      * than it is tall so the fragments read as broken rock, not spikes.
      */
     /**
-     * Creates a sharp, irregular wall fragment from a deformed cuboid.
-     * The five profiles deliberately vary the dominant axis: broad slabs,
-     * upright splinters, long shards and chunky broken masonry. Each corner
-     * is independently displaced, so every triangle becomes a flat chipped
-     * facet instead of a patch on a spherical surface.
+     * Creates an irregular volumetric stone chunk from a deformed prism.
+     * Large profiles keep substantial width, height and depth; medium and small
+     * child sizes inherit the same faceted, connected three-ring geometry.
      */
     private static RockMesh createRockMesh(Random random, int sizeClass) {
         float halfX;
@@ -1934,32 +1932,62 @@ public final class TimeEraseFractureEffect {
             profile = random.nextInt(sizeClass == 1 ? 6 : 5);
         }
 
-        // Preserve the existing size silhouettes, but build a coherent fractured
-        // prism rather than independently twisting eight box corners.
-        if (profile == 0) {
-            halfX = 0.78F + random.nextFloat() * 0.18F;
-            halfY = 0.30F + random.nextFloat() * 0.14F;
-            halfZ = 0.58F + random.nextFloat() * 0.18F;
-        } else if (profile == 1) {
-            halfX = 0.30F + random.nextFloat() * 0.16F;
-            halfY = 0.78F + random.nextFloat() * 0.18F;
-            halfZ = 0.48F + random.nextFloat() * 0.20F;
-        } else if (profile == 2) {
-            halfX = 0.86F + random.nextFloat() * 0.16F;
-            halfY = 0.32F + random.nextFloat() * 0.18F;
-            halfZ = 0.30F + random.nextFloat() * 0.16F;
-        } else if (profile == 3) {
-            halfX = 0.58F + random.nextFloat() * 0.20F;
-            halfY = 0.54F + random.nextFloat() * 0.22F;
-            halfZ = 0.58F + random.nextFloat() * 0.20F;
-        } else if (profile == 4) {
-            halfX = 0.70F + random.nextFloat() * 0.18F;
-            halfY = 0.46F + random.nextFloat() * 0.18F;
-            halfZ = 0.32F + random.nextFloat() * 0.16F;
+        if (sizeClass == 0) {
+            // Every large profile has real body depth: broad boulders,
+            // thick oblong chunks and a few upright masses, never paper-thin plates.
+            if (profile == 0) {
+                halfX = 0.92F + random.nextFloat() * 0.30F;
+                halfY = 0.58F + random.nextFloat() * 0.26F;
+                halfZ = 0.78F + random.nextFloat() * 0.27F;
+            } else if (profile == 1) {
+                halfX = 0.58F + random.nextFloat() * 0.20F;
+                halfY = 0.90F + random.nextFloat() * 0.30F;
+                halfZ = 0.72F + random.nextFloat() * 0.26F;
+            } else if (profile == 2) {
+                halfX = 1.02F + random.nextFloat() * 0.33F;
+                halfY = 0.60F + random.nextFloat() * 0.24F;
+                halfZ = 0.56F + random.nextFloat() * 0.26F;
+            } else if (profile == 3) {
+                halfX = 0.76F + random.nextFloat() * 0.30F;
+                halfY = 0.72F + random.nextFloat() * 0.30F;
+                halfZ = 0.76F + random.nextFloat() * 0.30F;
+            } else if (profile == 4) {
+                halfX = 0.82F + random.nextFloat() * 0.28F;
+                halfY = 0.64F + random.nextFloat() * 0.24F;
+                halfZ = 0.60F + random.nextFloat() * 0.25F;
+            } else {
+                halfX = 1.18F + random.nextFloat() * 0.34F;
+                halfY = 0.54F + random.nextFloat() * 0.24F;
+                halfZ = 0.58F + random.nextFloat() * 0.25F;
+            }
         } else {
-            halfX = 1.02F + random.nextFloat() * 0.16F;
-            halfY = 0.24F + random.nextFloat() * 0.10F;
-            halfZ = 0.30F + random.nextFloat() * 0.12F;
+            // Medium and small children keep a compact scale, but retain the
+            // same faceted, three-dimensional boulder construction.
+            if (profile == 0) {
+                halfX = 0.78F + random.nextFloat() * 0.18F;
+                halfY = 0.30F + random.nextFloat() * 0.14F;
+                halfZ = 0.58F + random.nextFloat() * 0.18F;
+            } else if (profile == 1) {
+                halfX = 0.30F + random.nextFloat() * 0.16F;
+                halfY = 0.78F + random.nextFloat() * 0.18F;
+                halfZ = 0.48F + random.nextFloat() * 0.20F;
+            } else if (profile == 2) {
+                halfX = 0.86F + random.nextFloat() * 0.16F;
+                halfY = 0.32F + random.nextFloat() * 0.18F;
+                halfZ = 0.30F + random.nextFloat() * 0.16F;
+            } else if (profile == 3) {
+                halfX = 0.58F + random.nextFloat() * 0.20F;
+                halfY = 0.54F + random.nextFloat() * 0.22F;
+                halfZ = 0.58F + random.nextFloat() * 0.20F;
+            } else if (profile == 4) {
+                halfX = 0.70F + random.nextFloat() * 0.18F;
+                halfY = 0.46F + random.nextFloat() * 0.18F;
+                halfZ = 0.32F + random.nextFloat() * 0.16F;
+            } else {
+                halfX = 1.02F + random.nextFloat() * 0.16F;
+                halfY = 0.24F + random.nextFloat() * 0.10F;
+                halfZ = 0.30F + random.nextFloat() * 0.12F;
+            }
         }
 
         // Only a portion of large and medium fragments receive chipped,

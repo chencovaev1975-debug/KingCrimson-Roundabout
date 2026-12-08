@@ -216,6 +216,8 @@ public final class TimeEraseFractureEffect {
         ROCKS.clear();
         GROUND_CRACKS.clear();
         GROUND_FRAGMENTS.clear();
+        MEDIUM_GROUND_FRAGMENTS.clear();
+        SMALL_GROUND_FRAGMENTS.clear();
         WORLD_CRACK_SEGMENTS.clear();
         crackNetworkCreated = false;
         groundCrackBuildIndex = 0;
@@ -249,6 +251,8 @@ public final class TimeEraseFractureEffect {
         ROCKS.clear();
         GROUND_CRACKS.clear();
         GROUND_FRAGMENTS.clear();
+        MEDIUM_GROUND_FRAGMENTS.clear();
+        SMALL_GROUND_FRAGMENTS.clear();
         WORLD_CRACK_SEGMENTS.clear();
         crackNetworkCreated = false;
         groundCrackBuildIndex = 0;
@@ -627,6 +631,8 @@ public final class TimeEraseFractureEffect {
      */
     private static void createGroundFragments(ClientLevel level, LocalPlayer player) {
         GROUND_FRAGMENTS.clear();
+        MEDIUM_GROUND_FRAGMENTS.clear();
+        SMALL_GROUND_FRAGMENTS.clear();
         if (level == null || player == null) return;
 
         long seed = ((long) Math.floor(centerX) * 0x9E3779B97F4A7C15L)

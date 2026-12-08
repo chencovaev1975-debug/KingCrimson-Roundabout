@@ -79,10 +79,16 @@ public final class TimeEraseFractureEffect {
     private static final int BLOCK_BRIGHTEN_END_TICK = 37;
     private static final int NORMAL_CHUNK_HIDE_TICK = 37;
     private static final float BLOCK_BRIGHTEN_MULTIPLIER = 1.85F;
-    // Large 3D debris appears with the block-brightening pulse and fades at 4.00 s.
+    // The existing white flash remains at 1.75 s; fracture geometry is visible immediately.
     private static final int FRAGMENT_REVEAL_TICK = 35;
-    private static final int FRAGMENT_FADE_START_TICK = 78;
-    private static final int FRAGMENT_END_TICK = 80;
+    private static final int LARGE_TO_MEDIUM_END_TICK = 51; // 2.55 s
+    private static final int MEDIUM_TO_SMALL_END_TICK = 61; // 3.05 s
+    private static final int SMALL_FRAGMENT_FADE_START_TICK = 71; // 3.55 s
+    private static final int FRAGMENT_END_TICK = 80; // 4.00 s
+    private static final int LARGE_HANDOFF_TICKS = 8;
+    private static final int MEDIUM_HANDOFF_TICKS = 5;
+    private static final int MEDIUM_SHARDS_PER_LARGE = 3;
+    private static final int SMALL_SHARDS_PER_MEDIUM = 2;
     private static final int CAMERA_SHAKE_END_TICK = 64;
     private static final int CUSTOM_THEME_TICK = 84;
     private static final int ROCK_LIFETIME_TICKS = 50;
@@ -122,6 +128,8 @@ public final class TimeEraseFractureEffect {
             new ArrayList<>(BIG_ROCK_COUNT + MEDIUM_ROCK_COUNT + SMALL_ROCK_COUNT);
     private static final List<GroundFragment> GROUND_FRAGMENTS =
             new ArrayList<>(BIG_ROCK_COUNT + MEDIUM_ROCK_COUNT + SMALL_ROCK_COUNT);
+    private static final List<FragmentShard> MEDIUM_FRAGMENTS = new ArrayList<>(108);
+    private static final List<FragmentShard> SMALL_FRAGMENTS = new ArrayList<>(216);
     // Generated meshes are immutable after creation and reused by seed.
     private static final Map<Long, RockMesh> ROCK_MESH_CACHE = new HashMap<>(128);
     private static final Map<Integer, PredictionSmoother> FUTURE_PREDICTIONS = new HashMap<>(64);
@@ -177,6 +185,8 @@ public final class TimeEraseFractureEffect {
                 ROCKS.clear();
                 GROUND_CRACKS.clear();
                 GROUND_FRAGMENTS.clear();
+        MEDIUM_FRAGMENTS.clear();
+        SMALL_FRAGMENTS.clear();
                 WORLD_CRACK_SEGMENTS.clear();
                 crackNetworkCreated = false;
                 groundCracksCreated = false;
@@ -205,6 +215,8 @@ public final class TimeEraseFractureEffect {
         ROCKS.clear();
         GROUND_CRACKS.clear();
         GROUND_FRAGMENTS.clear();
+        MEDIUM_FRAGMENTS.clear();
+        SMALL_FRAGMENTS.clear();
         WORLD_CRACK_SEGMENTS.clear();
         crackNetworkCreated = false;
         groundCrackBuildIndex = 0;
@@ -238,6 +250,8 @@ public final class TimeEraseFractureEffect {
         ROCKS.clear();
         GROUND_CRACKS.clear();
         GROUND_FRAGMENTS.clear();
+        MEDIUM_FRAGMENTS.clear();
+        SMALL_FRAGMENTS.clear();
         WORLD_CRACK_SEGMENTS.clear();
         crackNetworkCreated = false;
         groundCrackBuildIndex = 0;
@@ -601,16 +615,35 @@ public final class TimeEraseFractureEffect {
 
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource buffer,
                               Camera camera, float partialTick) {
-        if (!effectActive || !ClientUtil.isUsingTimeErase || !ClientUtil.renderTimeErase()) return;
+        if (!effectActive || !ClientUtil.renderTimeErase()) return;
         float time = elapsedTicks + partialTick;
-        if (time < FRAGMENT_REVEAL_TICK || time >= FRAGMENT_END_TICK
-                || GROUND_FRAGMENTS.isEmpty()) return;
-        float alpha = time < FRAGMENT_FADE_START_TICK ? 1.0F
-                : Math.max(0.0F, Math.min(1.0F,
-                    (FRAGMENT_END_TICK - time)
-                        / (float) (FRAGMENT_END_TICK - FRAGMENT_FADE_START_TICK)));
-        renderGroundFragments(poseStack, buffer, new View(camera), time, alpha);
+        if (time < FRAGMENT_REVEAL_TICK || time >= FRAGMENT_END_TICK || GROUND_FRAGMENTS.isEmpty()) return;
+        View view = new View(camera);
+        float largeProgress = clamp01((time - FRAGMENT_REVEAL_TICK)
+                / (float) (LARGE_TO_MEDIUM_END_TICK - FRAGMENT_REVEAL_TICK));
+        if (time < LARGE_TO_MEDIUM_END_TICK) {
+            float fade = clamp01((time - FRAGMENT_REVEAL_TICK) / (float) LARGE_HANDOFF_TICKS);
+            renderGroundFragments(poseStack, buffer, view, time, 1.0F - fade);
+            renderFragmentShards(MEDIUM_FRAGMENTS, poseStack, buffer, view, time, largeProgress, fade);
+            return;
+        }
+        if (time < MEDIUM_TO_SMALL_END_TICK) {
+            float fade = clamp01((time - LARGE_TO_MEDIUM_END_TICK) / (float) MEDIUM_HANDOFF_TICKS);
+            float smallProgress = clamp01((time - LARGE_TO_MEDIUM_END_TICK)
+                    / (float) (SMALL_FRAGMENT_FADE_START_TICK - LARGE_TO_MEDIUM_END_TICK));
+            renderFragmentShards(MEDIUM_FRAGMENTS, poseStack, buffer, view, time, 1.0F, 1.0F - fade);
+            renderFragmentShards(SMALL_FRAGMENTS, poseStack, buffer, view, time, smallProgress, fade);
+            return;
+        }
+        float smallProgress = clamp01((time - LARGE_TO_MEDIUM_END_TICK)
+                / (float) (SMALL_FRAGMENT_FADE_START_TICK - LARGE_TO_MEDIUM_END_TICK));
+        float alpha = time < SMALL_FRAGMENT_FADE_START_TICK ? 1.0F
+                : 1.0F - clamp01((time - SMALL_FRAGMENT_FADE_START_TICK)
+                        / (float) (FRAGMENT_END_TICK - SMALL_FRAGMENT_FADE_START_TICK));
+        renderFragmentShards(SMALL_FRAGMENTS, poseStack, buffer, view, time, smallProgress, alpha);
     }
+
+    private static float clamp01(float value) { return Math.max(0.0F, Math.min(1.0F, value)); }
 
     /**
      * Generate separate volumetric low-poly fragments across a 30-block field.
@@ -618,6 +651,8 @@ public final class TimeEraseFractureEffect {
      */
     private static void createGroundFragments(ClientLevel level, LocalPlayer player) {
         GROUND_FRAGMENTS.clear();
+        MEDIUM_FRAGMENTS.clear();
+        SMALL_FRAGMENTS.clear();
         if (level == null || player == null) return;
 
         long seed = ((long) Math.floor(centerX) * 0x9E3779B97F4A7C15L)
@@ -625,8 +660,9 @@ public final class TimeEraseFractureEffect {
                 ^ 0x4B435F3344465247L;
         Random random = new Random(seed);
 
-        // Only large fractured chunks remain; medium and small tiers are deliberately disabled.
+        // Preserve the existing 36 large slab anchors, placement rings and radii.
         createGroundFragmentTier(level, random, 36, 0);
+        createFragmentCascade(random);
     }
 
     private static void createGroundFragmentTier(ClientLevel level, Random random,
@@ -784,6 +820,49 @@ public final class TimeEraseFractureEffect {
         }
     }
 
+    /** Children inherit the already-created slab positions; this does not resample terrain. */
+    private static void createFragmentCascade(Random random) {
+        MEDIUM_FRAGMENTS.clear();
+        SMALL_FRAGMENTS.clear();
+        for (GroundFragment parent : GROUND_FRAGMENTS) {
+            for (int i = 0; i < MEDIUM_SHARDS_PER_LARGE; i++) {
+                float angle = parent.yaw * ((float) Math.PI / 180.0F)
+                        + (float) (Math.PI * 2.0D * i / MEDIUM_SHARDS_PER_LARGE)
+                        + (random.nextFloat() - 0.5F) * 0.54F;
+                float startR = 0.035F + random.nextFloat() * 0.09F;
+                float endR = parent.scale * (0.48F + random.nextFloat() * 0.18F);
+                float sx = parent.x + (float) Math.cos(angle) * startR;
+                float sy = parent.y + (random.nextFloat() - 0.5F) * 0.12F;
+                float sz = parent.z + (float) Math.sin(angle) * startR;
+                float ex = parent.x + (float) Math.cos(angle) * endR;
+                float ey = parent.y + (random.nextFloat() - 0.45F) * 0.42F;
+                float ez = parent.z + (float) Math.sin(angle) * endR;
+                float scale = parent.scale * (0.38F + random.nextFloat() * 0.08F);
+                RockMesh mesh = createRockMesh(new Random(random.nextLong()), 1);
+                MEDIUM_FRAGMENTS.add(new FragmentShard(sx, sy, sz, ex, ey, ez, scale,
+                        random.nextFloat() * 360.0F, randomSignedFragmentTilt(random) * 0.70F,
+                        randomSignedFragmentTilt(random) * 0.70F, parent.material, mesh));
+            }
+        }
+        for (FragmentShard parent : MEDIUM_FRAGMENTS) {
+            for (int i = 0; i < SMALL_SHARDS_PER_MEDIUM; i++) {
+                float angle = (float) (Math.PI * i) + random.nextFloat() * 0.9F;
+                float startR = 0.02F + random.nextFloat() * 0.05F;
+                float endR = 0.24F + random.nextFloat() * 0.26F;
+                float sx = parent.endX + (float) Math.cos(angle) * startR;
+                float sy = parent.endY + (random.nextFloat() - 0.5F) * 0.07F;
+                float sz = parent.endZ + (float) Math.sin(angle) * startR;
+                float ex = parent.endX + (float) Math.cos(angle) * endR;
+                float ey = parent.endY + (random.nextFloat() - 0.48F) * 0.25F;
+                float ez = parent.endZ + (float) Math.sin(angle) * endR;
+                float scale = parent.scale * (0.34F + random.nextFloat() * 0.09F);
+                RockMesh mesh = createRockMesh(new Random(random.nextLong()), 2);
+                SMALL_FRAGMENTS.add(new FragmentShard(sx, sy, sz, ex, ey, ez, scale,
+                        random.nextFloat() * 360.0F, randomSignedFragmentTilt(random) * 0.48F,
+                        randomSignedFragmentTilt(random) * 0.48F, parent.material, mesh));
+            }
+        }
+    }
     private static float randomSignedFragmentTilt(Random random) {
         float magnitude = random.nextFloat() < 0.76F
                 ? 9.0F + random.nextFloat() * 18.0F
@@ -809,7 +888,12 @@ public final class TimeEraseFractureEffect {
         return Blocks.STONE.defaultBlockState();
     }
 
-    private static void renderGroundFragments(PoseStack poseStack,
+    private static void renderGroundFragments(PoseStack poseStack, MultiBufferSource.BufferSource buffer,
+                                              View camera, float time, float alpha) {
+        renderGroundFragments(GROUND_FRAGMENTS, poseStack, buffer, camera, time, alpha);
+    }
+
+    private static void renderGroundFragments(List<GroundFragment> fragments, PoseStack poseStack,
                                               MultiBufferSource.BufferSource buffer,
                                               View camera, float time, float alpha) {
         Minecraft minecraft = Minecraft.getInstance();
@@ -819,11 +903,10 @@ public final class TimeEraseFractureEffect {
         VertexConsumer consumer = buffer.getBuffer(ROCK_RENDER_TYPE);
         float maxDistanceSquared = (RADIUS + 3.0F) * (RADIUS + 3.0F);
 
-        for (GroundFragment fragment : GROUND_FRAGMENTS) {
+        for (GroundFragment fragment : fragments) {
             double dx = fragment.x - camera.x;
-            double dy = fragment.y - camera.y;
             double dz = fragment.z - camera.z;
-            if (dx * dx + dy * dy + dz * dz > maxDistanceSquared) continue;
+            if (dx * dx + dz * dz > maxDistanceSquared) continue;
 
             TextureAtlasSprite sprite = minecraft.getBlockRenderer()
                     .getBlockModelShaper()
@@ -917,6 +1000,23 @@ public final class TimeEraseFractureEffect {
 
         // emitRockTriangle writes degenerate quads as required by entityTranslucent.
         buffer.endBatch(ROCK_RENDER_TYPE);
+    }
+
+    private static void renderFragmentShards(List<FragmentShard> fragments, PoseStack poseStack,
+                                             MultiBufferSource.BufferSource buffer, View camera,
+                                             float time, float progress, float alpha) {
+        float eased = progress * progress * (3.0F - 2.0F * progress);
+        List<GroundFragment> renderList = new ArrayList<>(fragments.size());
+        for (FragmentShard shard : fragments) {
+            float x = shard.startX + (shard.endX - shard.startX) * eased;
+            float y = shard.startY + (shard.endY - shard.startY) * eased;
+            float z = shard.startZ + (shard.endZ - shard.startZ) * eased;
+            renderList.add(new GroundFragment(x, y, z, shard.scale,
+                    shard.yaw, shard.pitch, shard.roll,
+                    (float) (Math.PI * 2.0D) * (shard.scale + 0.5F), 0.006F,
+                    shard.scale * 1.25F, shard.material, shard.mesh));
+        }
+        renderGroundFragments(renderList, poseStack, buffer, camera, time, alpha);
     }
 
     /**
@@ -1978,7 +2078,7 @@ public final class TimeEraseFractureEffect {
      */
     private static RockDentGeometry createHammerDamage(Random random, float[][] vertices,
                                                          int[][] faces, int sizeClass) {
-        float chance = sizeClass == 0 ? 0.46F : sizeClass == 1 ? 0.29F : 0.0F;
+        float chance = sizeClass == 0 ? 1.0F : sizeClass == 1 ? 0.62F : 0.0F;
         if (random.nextFloat() >= chance || faces.length == 0) {
             return new RockDentGeometry(vertices, faces, new RockCrack[0]);
         }
@@ -2698,6 +2798,21 @@ public final class TimeEraseFractureEffect {
         double inverseLength = 1.0D / Math.sqrt(lengthSquared);
         double dot = (dx * view.lookX + dy * view.lookY + dz * view.lookZ) * inverseLength;
         return dot > -0.65D;
+    }
+
+    private static final class FragmentShard {
+        final float startX, startY, startZ, endX, endY, endZ;
+        final float scale, yaw, pitch, roll;
+        final BlockState material;
+        final RockMesh mesh;
+        FragmentShard(float startX, float startY, float startZ, float endX, float endY, float endZ,
+                      float scale, float yaw, float pitch, float roll,
+                      BlockState material, RockMesh mesh) {
+            this.startX=startX; this.startY=startY; this.startZ=startZ;
+            this.endX=endX; this.endY=endY; this.endZ=endZ;
+            this.scale=scale; this.yaw=yaw; this.pitch=pitch; this.roll=roll;
+            this.material=material; this.mesh=mesh;
+        }
     }
 
     private static final class GroundFragment {

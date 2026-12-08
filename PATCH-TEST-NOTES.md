@@ -1,28 +1,39 @@
-# Time Erase large 3D debris visibility correction — verification notes
+# Time Erase first-cut debris visibility and fracture cascade
 
-## Implemented timeline
+## Fracture sequence (relative to the existing activation sound)
 
-- Ticks 0–34 (0.00–1.75 s): ordinary world blocks remain visible.
-- Tick 35 (1.75 s): 36 large individual 3D fragments appear in a late LevelRenderer camera-relative pass; block brightness lifts at the same time.
-- Ticks 35–36: texture-preserving brightness lift at 1.85x.
-- Tick 37 (1.85 s): ordinary chunk layers are suppressed, so only the cosmic sky and large fragments remain.
-- Ticks 78–79 (3.90–4.00 s): large fragments fade out.
-- Tick 80 (4.00 s): only the native cosmic skybox remains.
-- Camera shake remains at 2.30 seconds; existing sound and screen-transition timing are preserved.
+- 0.00 s: the existing activation sound starts; it is not modified.
+- 1.60 s: the existing world-surface crack phase starts; it is not modified.
+- 1.75 s (tick 35): the existing white flash remains unchanged. The 36 large slabs appear with pre-built concave, volumetric 3D damage visible immediately.
+- 1.75–2.55 s (ticks 35–51): large slabs crumble into three medium angular 3D shards each. This transition is quick and readable, not a long crack-growth animation.
+- 2.55–3.05 s (ticks 51–61): medium shards crumble into two smaller chips each.
+- 3.05–3.55 s (ticks 61–71): small chips continue separating.
+- 3.55–4.00 s (ticks 71–80): the small chips fade fully. All debris is gone by the end of the existing approximately four-second activation sound.
+- Existing chunk hide timing (1.85 s), white flash, activation audio, camera shake, theme timing, ability duration and cooldown are not changed.
 
-## Render-order correction
+## Why the large slabs were not visible
 
-The previous mesh draw was inserted into Roundabout's first `endLastBatch` pass (`ordinal=0`). That point is early enough for later world geometry to overdraw the fragments. The new `roundabout$renderTimeEraseDebris` injection draws at the second batch boundary (`ordinal=1`), after the main terrain/entity pass while the camera-relative PoseStack is still in scope. The existing `renderLevel` TAIL hook now only restores the camera shake.
+The previous custom mesh pass was injected at an intermediate `renderLevel` `endLastBatch` ordinal. That is not the final world-render boundary; later vanilla/other-mod rendering could still draw over the fragments. The mesh cascade is now rendered from the existing `renderLevel` TAIL hook, after ordinary terrain, entity and particle passes.
 
-Fragments use `entityCutoutNoCull(TextureAtlas.LOCATION_BLOCKS)` rather than a translucent entity pass, giving solid opaque stone faces with backface culling disabled. They flush their own render type immediately.
+The previous fragment culling used a three-dimensional camera distance. Because placement is already limited to a 30-block horizontal radius, a vertical height difference could incorrectly cull otherwise valid pieces. The renderer now checks the horizontal radius only. The 36 large slab positions, radii, and existing placement algorithm are unchanged.
 
-## Geometry and texture
+The final render call remains active through `renderTimeErase()`'s existing fade window and no longer requires the transient `ClientUtil.isUsingTimeErase` input flag after the local effect starts.
 
-- Exactly 36 large meshes are generated; medium and small tiers stay disabled.
-- Every fragment has its own `RockMesh` vertices/faces, size, material, yaw, pitch and roll.
-- Large pieces now sit slightly farther out of the terrain, while their lower halves remain embedded.
-- Each face uses a dominant-axis UV projection rather than the same triangular UV patch, so texture maps across the actual facet.
+## Cleanup during the cut
+
+- The client ParticleEngine render pass is suppressed, hiding vanilla and mod particles using that engine. The custom 3D stone meshes render independently.
+- Experience-orb entities and dropped item entities are not rendered.
+- All block-entity models are suppressed, including chests, ender chests, hoppers, brewing stands, barrels and shulker boxes.
+- Ordinary chunk geometry still hides at its existing 1.85-second point; legacy Roundabout TerrainFragments remain suppressed.
+- Beds are hidden with ordinary chunk geometry when the world disappears.
+
+## Geometry
+
+- The existing 36 large slab meshes and placements are kept.
+- Each large slab has an actual 3D concave dent, raised chipped lip and irregular branching grooves; these are mesh changes, not image overlays.
+- Three medium 3D meshes are generated as children of every large slab; two small 3D chips are generated as children of every medium shard.
+- The child pieces have independent irregular geometry, texture/material, rotations and short parent-to-child separation animation.
 
 ## Verification status
 
-GitHub Actions must compile the updated source and produce a JAR. The new JAR will be inspected for the ordinal-1 render hook, the opaque no-cull render type and the large-only generator. A live Minecraft visual test remains necessary to confirm the final image.
+GitHub Actions compilation verifies source compatibility and Mixin application. It cannot prove the live Minecraft image. A gameplay capture is still necessary to confirm the final image and the perceived sound synchronization.

@@ -10,14 +10,18 @@ Personal modified Roundabout build for Minecraft Java 1.20.1 / Fabric. Based on 
 - At that exact same 1.75-second moment, the surface breaks into individually generated volumetric 3D rock fragments across a 30-block radius.
 - Every fragment gets its own low-poly mesh: independently randomized 5–7-sided rings, chipped vertices, top and bottom caps, irregular faces, and optional real concave impact dents/branching cracks. No PNG cards, decals, or shared repeated mesh.
 - Every piece has a separate random yaw, pitch and roll. Some lean down into the ground, some lift one edge upward, and others lie on a diagonal; the orientations are static, not a spinning animation.
-- Only 36 large fragments remain; medium and small fragments are removed. Large meshes are scaled up to roughly 3–5 blocks across and vary between broad slabs, long angular shards, chunky pieces and occasional upright splinters.
+- Exactly 36 large slabs retain the same existing positions, placement rings, scales and 30-block distribution.
+- At 1.75 seconds, each large slab already displays its own recessed volumetric 3D fracture geometry; the cracks are not PNG cards, decals or overlays.
+- From 1.75–2.55 seconds, the 36 large slabs crumble into three medium angular shards per slab.
+- From 2.55–3.05 seconds, each medium shard breaks into two smaller 3D chips. The chips continue to separate until 3.55 seconds and fade completely by 4.00 seconds.
+- Medium and small pieces are generated from their parent fragments; the 36 large fragment placements are not resampled or repositioned.
 - Each piece takes its atlas particle texture from the actual solid surface block at its own location. Individual faces use a dominant-axis UV projection, so stone texture follows each 3D face instead of repeating one triangular texture crop.
 - After the 0.10-second brightness pulse, the gaps between plates reveal the native cosmic skybox.
 - The slab field fades away from 3.90 to 4.00 seconds, leaving only the native cosmic skybox at 4.00 seconds.
 - The existing subtle camera shake still begins at 2.30 seconds; normal world rendering returns immediately when Time Erase ends.
-- Debris uses an opaque, double-sided cutout render type and is drawn after the main terrain pass, not before it.
+- Debris uses an opaque, double-sided cutout render type and is drawn from the final LevelRenderer TAIL hook after ordinary terrain, entity and particle passes.
 - Roundabout's legacy whole-block terrain fragments are suppressed during Time Erase, so beds and other recognisable block models cannot linger in the void.
-- Dropped item entities and chest/ender-chest block-entity models are hidden for the same scene window; living entities and their red future projections remain visible.
+- Dropped item entities, experience orbs, all standard ParticleEngine particles, and all block-entity models are hidden for the same scene window; living entities and their red future projections remain visible.
 - The 36 large 3D slabs are assigned to three staggered radial rings (near, middle and outer), with per-piece scale, shape and independent 3-axis tilt; fallback sampling searches for a valid ground anchor if a ring position is unavailable.
 - The geometry is client-side only: no block states, collision, entities, or server world state are modified.
 - The existing screen-space neon transition is retained unchanged.

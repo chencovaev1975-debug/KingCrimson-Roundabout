@@ -135,6 +135,7 @@ fracture_class.write_text(fracture_source.read_text(encoding="utf-8"), encoding=
 addon_files = {
     "TimeEraseSlashRenderer.java": root / "common/src/main/java/net/hydra/jojomod/client/TimeEraseSlashRenderer.java",
     "TimeEraseFutureLayer.java": root / "common/src/main/java/net/hydra/jojomod/client/models/layers/TimeEraseFutureLayer.java",
+    "TimeEraseParticleEngineMixin.java": root / "common/src/main/java/net/hydra/jojomod/mixin/TimeEraseParticleEngineMixin.java",
 }
 for filename, target in addon_files.items():
     source = Path(__file__).with_name(filename)
@@ -142,6 +143,17 @@ for filename, target in addon_files.items():
         raise SystemExit(f"Missing addon source: patches/{filename}")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(source.read_text(encoding="utf-8"), encoding="utf-8")
+
+mixins = root / "common/src/main/resources/roundabout.mixins.json"
+replace_once(
+    mixins,
+    """    "ZLevelRenderer",
+    "ZLivingEntityRenderer",""",
+    """    "ZLevelRenderer",
+    "TimeEraseParticleEngineMixin",
+    "ZLivingEntityRenderer",""",
+    "register client-only particle filtering"
+)
 
 # Generate two tiny white/alpha textures locally. The tint and alpha are supplied
 # by the render layers, so no external image dependency or network fetch is needed.
@@ -255,6 +267,12 @@ replace_once(
 replace_once(
     renderer,
     """        if (entity != null){
+            if (TimeEraseFractureEffect.shouldHideWorldObjects()
+                    && (entity instanceof net.minecraft.world.entity.item.ItemEntity
+                    || entity instanceof net.minecraft.world.entity.ExperienceOrb)) {
+                ci.cancel();
+                return;
+            }
             IEntityAndData entityAndData = ((IEntityAndData)entity);""",
     """        if (entity != null){
             if (TimeEraseFractureEffect.shouldHideWorldObjects()
@@ -281,9 +299,9 @@ if "roundabout$hideTimeEraseChests" not in renderer_source:
             net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher dispatcher,
             net.minecraft.world.level.block.entity.BlockEntity blockEntity,
             float partialTick, PoseStack poseStack, MultiBufferSource buffer) {
-        if (TimeEraseFractureEffect.shouldHideWorldObjects()
-                && (blockEntity instanceof net.minecraft.world.level.block.entity.ChestBlockEntity
-                || blockEntity instanceof net.minecraft.world.level.block.entity.EnderChestBlockEntity)) {
+        // Hide every block-entity model during the erased scene: chests, hoppers,
+        // brewing stands, barrels, shulker boxes and any other container block.
+        if (TimeEraseFractureEffect.shouldHideWorldObjects()) {
             return;
         }
         dispatcher.render(blockEntity, partialTick, poseStack, buffer);
@@ -304,38 +322,15 @@ replace_once(
         roundabout$renderAnubisMemory($$1);""",
     "apply vertical Time Erase camera shake"
 )
-# Draw the large meshes inside Roundabout's late camera-relative pass,
-# before the first endLastBatch flush. renderLevel TAIL has already restored the camera pose.
-replace_once(
-    renderer,
-    """            this.roundabout$renderStringOnPlayer(player, $$10, $$11, $$12, partialTick, $$0, (MultiBufferSource) $$20);
-        }
-    }
-
-    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
-            at = @At(value = "TAIL"))""",
-    """            this.roundabout$renderStringOnPlayer(player, $$10, $$11, $$12, partialTick, $$0, (MultiBufferSource) $$20);
-        }
-    }
-
-    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
-            at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/MultiBufferSource$BufferSource;endLastBatch()V", ordinal = 1, shift = At.Shift.BEFORE))
-    private void roundabout$renderTimeEraseDebris(PoseStack poseStack, float partialTick, long $$2, boolean $$3,
-                                                   Camera camera, GameRenderer gameRenderer, LightTexture lightTexture,
-                                                   Matrix4f matrix, CallbackInfo ci) {
-        TimeEraseFractureEffect.render(poseStack, this.renderBuffers.bufferSource(), camera, partialTick);
-    }
-
-    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
-            at = @At(value = "TAIL"))""",
-    "render large 3D debris in the active camera pass"
-)
 replace_once(
     renderer,
     """        RenderCallbackRegistry.roundabout$LEVEL_RENDER_FINISH(partialTick);
-
-    }""",
-    """        RenderCallbackRegistry.roundabout$LEVEL_RENDER_FINISH(partialTick);
+        $$0.pushPose();
+        try {
+            TimeEraseFractureEffect.render($$0, this.renderBuffers.bufferSource(), $$4, partialTick);
+        } finally {
+            $$0.popPose();
+        }
         TimeEraseFractureEffect.removeCameraShake($$0);
 
     }""",

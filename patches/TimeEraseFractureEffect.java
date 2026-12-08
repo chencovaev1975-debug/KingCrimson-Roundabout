@@ -82,14 +82,14 @@ public final class TimeEraseFractureEffect {
     // Massive 3D boulders split into medium rock chunks, then smaller broken pieces.
     // The three generated tiers have a hard combined ceiling of exactly 300 meshes.
     private static final int FRAGMENT_REVEAL_TICK = 35; // 1.75 s
-    // Large boulders begin crumbling on the 2.30 s shatter flash and finish at 2.50 s.
+    // Large boulders crumble quickly on the 2.30 s shatter flash.
     private static final int LARGE_TO_MEDIUM_START_TICK = SHATTER_TICK;
-    private static final int LARGE_TO_MEDIUM_END_TICK = 50;
-    // At exactly 2.50 s the medium chunks begin crumbling into small fragments.
+    private static final int LARGE_TO_MEDIUM_END_TICK = 49;
+    // Medium chunks begin crumbling at 2.50 s and finish by 2.80 s.
     private static final int MEDIUM_TO_SMALL_START_TICK = 50;
-    private static final int MEDIUM_TO_SMALL_END_TICK = 62;
-    // Small fragments then fade slowly from 3.10 s through 4.00 s.
-    private static final int SMALL_FRAGMENT_FADE_START_TICK = 62;
+    private static final int MEDIUM_TO_SMALL_END_TICK = 56;
+    // Small fragments then fade slowly from 2.80 s through 4.00 s.
+    private static final int SMALL_FRAGMENT_FADE_START_TICK = 56;
     private static final int FRAGMENT_END_TICK = 80;
     private static final int MAX_GROUND_FRAGMENT_COUNT = 100;
     private static final int MAX_MEDIUM_FRAGMENT_COUNT = 140;
@@ -654,7 +654,7 @@ public final class TimeEraseFractureEffect {
         float mediumAlpha = largeToMedium * (1.0F - mediumToSmall);
         if (mediumAlpha > 0.0F) {
             renderFragmentShards(MEDIUM_FRAGMENTS, poseStack, buffer, view, time,
-                    largeToMedium, mediumAlpha, 1.0F - mediumToSmall * 0.18F);
+                    largeToMedium, mediumAlpha, 1.0F - mediumToSmall * 0.38F);
         }
 
         // Stage 3: the small fragments appear from the medium chunks and are
@@ -712,14 +712,9 @@ public final class TimeEraseFractureEffect {
             for (int z = centerBlockZ - FRAGMENT_RADIUS; z <= centerBlockZ + FRAGMENT_RADIUS; z++) {
                 int dz = z - centerBlockZ;
                 int distanceSquared = dx * dx + dz * dz;
-                // Keep a clear ring around the player and a camera-facing corridor.
+                // Sample all directions, including directly in front of the player.
+                // Keep only the close-in five-block ring clear at the source stage.
                 if (distanceSquared > radiusSquared || distanceSquared < 25) continue;
-                double forwardDistance = dx * forwardX + dz * forwardZ;
-                double lateralDistance = Math.abs(dx * forwardZ - dz * forwardX);
-                if (forwardDistance > 0.0D
-                        && lateralDistance < 4.0D + forwardDistance * 0.18D) {
-                    continue;
-                }
 
                 int surfaceY = findTerrainSurfaceY(level, x, z);
                 if (surfaceY == Integer.MIN_VALUE) continue;
@@ -893,9 +888,8 @@ public final class TimeEraseFractureEffect {
             double dx = fragment.x - camera.x;
             double dz = fragment.z - camera.z;
             if (dx * dx + dz * dz > maxDistanceSquared) continue;
-            // Re-evaluate against the live camera every frame. This prevents
-            // large chunks (and their children) from entering the player's
-            // current forward view even if the camera turns after activation.
+            // Keep fragments away from the immediate camera area, but allow
+            // them across the entire forward view as well as around the sides.
             if (isInsideCameraClearZone(fragment.x, fragment.z, camera, fragment.scale)) continue;
             if (!isInView(fragment.x, fragment.y, fragment.z, camera)) continue;
 
@@ -2835,15 +2829,9 @@ public final class TimeEraseFractureEffect {
 
         // A generous close-range buffer protects the camera from oversized chunks.
         double nearClearance = 7.0D + Math.min(objectRadius, 4.0D) * 0.50D;
-        if (distance < nearClearance) return true;
-
-        double forward = dx * view.flatLookX + dz * view.flatLookZ;
-        if (forward <= 0.0D) return false;
-
-        double lateral = Math.abs(dx * view.flatLookZ - dz * view.flatLookX);
-        double angularRadius = Math.asin(Math.min(0.95D, objectRadius / distance));
-        double clearHalfAngle = Math.toRadians(32.0D) + angularRadius;
-        return Math.atan2(lateral, forward) <= clearHalfAngle;
+        // Only suppress near-camera fragments. The forward cone is deliberately
+        // open so rocks can appear in front of the player at a readable distance.
+        return distance < nearClearance;
     }
 
     private static boolean isInView(double x, double y, double z, View view) {

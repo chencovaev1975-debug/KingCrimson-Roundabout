@@ -1,35 +1,33 @@
-# Time Erase fracture visibility, motion and activation audio
+# Time Erase debris-only fracture cascade
 
-## Sequence
+## Scope
 
-- 0.00 s: the original Time Erase activation sound plays on the V activation request.
-- 1.60 s (tick 32): the existing world-surface crack phase starts; crack geometry and topology are unchanged.
-- 1.75 s (tick 35): the white flash reveals 36 medium 3D fragments. Large slab meshes are not rendered.
-- 2.55 s (tick 51): medium fragments begin handing off to 72 smaller chips (2 per medium fragment).
-- 3.05 s (tick 61): only small fragments remain.
-- 3.55–4.00 s (ticks 71–80): small fragments fade out.
+- Only client-side debris generation, geometry, visibility and breakup timing are changed.
+- The pink transition, Stand/character visuals, aura, sound routing, camera shake, existing world-crack network and hide-world timing are untouched.
 
-## Fragment count and visibility
+## Debris shape and source
 
-- The target is now exactly 36 main medium fragments: one medium fragment per each of 36 ground anchors.
-- A deterministic three-ring fallback fills any missing anchors if terrain heightmap sampling fails, so the count does not silently collapse on uneven or partially unloaded terrain.
-- The minimum vertical placement remains bounded to 3 blocks below the player's feet to avoid the previous deeply buried outlier. Higher local terrain is no longer clamped down to player height, which could bury fragments inside elevated surfaces.
-- Fragment rendering is moved to immediately AFTER the first LevelRenderer opaque-world batch flush. The original active camera-relative PoseStack is retained, but opaque terrain can no longer be drawn over the custom fragment meshes afterward.
-- Fragments retain individual low-poly meshes, material sampling and random 3-axis orientation. Crack generation is untouched.
+- One large, thin, irregular 3D plate is generated for each exposed solid top-surface block in a 10-block radius around the player (up to approximately 314 surface columns on flat terrain).
+- Each large plate uses the source block's actual top-surface material.
+- Plate silhouettes use 3–5 uneven polygon points with pointed tips, shallow 3D thickness and separate side faces. They are not cubes, spheres, or vanilla block particles.
+- Pieces remain near their source block. The animation is a crumble, not a long projectile-like launch.
 
-## Motion
+## Breakup sequence
 
-- Medium fragments travel a shorter radial distance: start offset 0.18–0.25 of the anchor scale, final offset 0.56–0.72 of the anchor scale.
-- Their interpolation uses an ease-out cubic power curve: the first movement is sharp and fast, then the speed falls smoothly toward a slow stop.
-- Medium fragments receive a small upward lift rather than drifting downward into the surface.
-- The same fast-start / slow-stop curve is used for the small-fragment handoff.
+- 1.75 s (tick 35): large surface plates appear with the existing white flash.
+- 1.90–2.00 s (ticks 38–40): each large plate breaks into 3 medium pieces.
+- 2.10–2.20 s (ticks 42–44): each medium piece breaks into 8 small chips.
+- 2.50–2.75 s (ticks 50–55): small chips fade out quickly.
+- On a flat 10-block-radius field, the generated target is approximately 314 large plates, 942 medium pieces and 7,536 small chips. Actual counts depend on valid exposed terrain columns.
 
-## Audio
+## Performance safeguards
 
-- The server's immediate owner-side activation sound is no longer suppressed.
-- The delayed client-side replay at tick 35 has been removed, preventing the 3-second delay and avoiding a duplicate activation sound.
-- The Diavolo theme timing and Time Erase end sound are unchanged.
+- Only the 10-block debris field is used; the separate 30-block world/scene settings are unchanged.
+- The debris renderer rejects pieces outside its distance and camera-forward visibility checks.
+- Block-atlas sprites are cached per source block state for each draw pass.
+- Small fragments use thin low-polygon meshes without expensive crater/crack geometry.
 
 ## Verification
 
-GitHub Actions confirms patch application, source compatibility and JAR packaging. It does not prove that the rendered result is correct in a live Minecraft session; that still requires a gameplay test.
+- GitHub Actions verifies patch application, source compatibility and JAR packaging.
+- It cannot prove the in-game visual appearance or FPS. Those still require a live Minecraft gameplay test.

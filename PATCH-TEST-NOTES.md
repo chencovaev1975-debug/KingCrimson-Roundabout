@@ -1,33 +1,33 @@
-# Time Erase debris-only fracture cascade
+# Time Erase oversized stone debris
 
 ## Scope
 
-- Only client-side debris generation, geometry, visibility and breakup timing are changed.
+- Only debris generation, geometry, visibility and breakup timing are changed.
 - The pink transition, Stand/character visuals, aura, sound routing, camera shake, existing world-crack network and hide-world timing are untouched.
 
-## Debris shape and source
+## Reference-matched appearance
 
-- One large, thin, irregular 3D plate is generated for each exposed solid top-surface block in a 10-block radius around the player (up to approximately 314 surface columns on flat terrain).
-- Each large plate uses the source block's actual top-surface material.
-- Plate silhouettes use 3–5 uneven polygon points with pointed tips, shallow 3D thickness and separate side faces. They are not cubes, spheres, or vanilla block particles.
-- Pieces remain near their source block. The animation is a crumble, not a long projectile-like launch.
+- The debris field spans a 13-block radius around the player.
+- The visible effect is capped at **300 total meshes**: up to 200 large slabs, 65 medium plates and 35 small chips.
+- Large pieces are wide, thin, irregular 3D stone plates, generally several blocks across, with 4–6 angular sides and visible thickness.
+- Most slabs stay just above the broken surface; a smaller share rises into the air at varied heights and tilts.
+- All fragments use a neutral dark-grey stone texture and grayscale face shading. There is no purple underglow or colored emissive light beneath them.
+- Dark gaps between separated slabs reveal the already-hidden world/void.
 
 ## Breakup sequence
 
-- 1.75 s (tick 35): large surface plates appear with the existing white flash.
-- 1.90–2.00 s (ticks 38–40): each large plate breaks into 3 medium pieces.
-- 2.10–2.20 s (ticks 42–44): each medium piece breaks into 8 small chips.
-- 2.50–2.75 s (ticks 50–55): small chips fade out quickly.
-- On a flat 10-block-radius field, the generated target is approximately 314 large plates, 942 medium pieces and 7,536 small chips. Actual counts depend on valid exposed terrain columns.
+- 1.75 s (tick 35): large slabs appear with the existing white flash.
+- 1.90–2.40 s (ticks 38–48): selected medium plates peel away while the large slabs remain visible.
+- 2.40–2.90 s (ticks 48–58): 35 small chips appear as accents; large slabs remain the dominant visual mass.
+- 3.40–4.00 s (ticks 68–80): all debris fades away.
 
 ## Performance safeguards
 
-- Only the 10-block debris field is used; the separate 30-block world/scene settings are unchanged.
-- The debris renderer rejects pieces outside its distance and camera-forward visibility checks.
-- Block-atlas sprites are cached per source block state for each draw pass.
-- Small fragments use thin low-polygon meshes without expensive crater/crack geometry.
+- The generated fragment lists have a hard combined ceiling of 300 meshes; the previous multi-thousand-chip cascade is removed.
+- The renderer keeps distance and camera-forward visibility checks.
+- Geometry is low-poly; large pieces use broad, thin polygon meshes rather than detailed block models or vanilla block particles.
 
 ## Verification
 
 - GitHub Actions verifies patch application, source compatibility and JAR packaging.
-- It cannot prove the in-game visual appearance or FPS. Those still require a live Minecraft gameplay test.
+- It does not measure live-game FPS or prove the final in-game appearance. Those still require a Minecraft gameplay test.

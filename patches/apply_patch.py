@@ -313,33 +313,20 @@ replace_once(
         roundabout$renderAnubisMemory($$1);""",
     "apply vertical Time Erase camera shake"
 )
-# Draw the full fracture chain at the end of LevelRenderer.renderLevel.
-# This is after terrain and entity geometry, preventing later world batches from
-# overpainting the custom fragments. Keep the camera shake until after this pass.
+# Draw the full fracture chain from the original renderLevel TAIL callback,
+# after all normal terrain, entity and Roundabout render callbacks have completed.
+# This removes the fragile ordinal=endLastBatch hook that could be overdrawn.
 replace_once(
     renderer,
-    """            this.roundabout$renderStringOnPlayer(player, $$10, $$11, $$12, partialTick, $$0, (MultiBufferSource) $$20);
-        }
-    }
+    """        RenderCallbackRegistry.roundabout$LEVEL_RENDER_FINISH(partialTick);
 
-    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
-            at = @At(value = "TAIL"))""",
-    """            this.roundabout$renderStringOnPlayer(player, $$10, $$11, $$12, partialTick, $$0, (MultiBufferSource) $$20);
-        }
-    }
+    }""",
+    """        RenderCallbackRegistry.roundabout$LEVEL_RENDER_FINISH(partialTick);
+        TimeEraseFractureEffect.render($$0, this.renderBuffers.bufferSource(), $$4, partialTick);
+        TimeEraseFractureEffect.removeCameraShake($$0);
 
-    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
-            at = @At(value = "TAIL"), require = 1)
-    private void roundabout$renderTimeEraseDebris(PoseStack poseStack, float partialTick, long $$2, boolean $$3,
-                                                   Camera camera, GameRenderer gameRenderer, LightTexture lightTexture,
-                                                   Matrix4f matrix, CallbackInfo ci) {
-        TimeEraseFractureEffect.render(poseStack, this.renderBuffers.bufferSource(), camera, partialTick);
-        TimeEraseFractureEffect.removeCameraShake(poseStack);
-    }
-
-    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
-            at = @At(value = "TAIL"))""",
-    "render 3D Time Erase fragments after the entire world pass"
+    }""",
+    "render Time Erase fragments after all world batches and restore camera pose"
 )
 
 

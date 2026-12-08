@@ -685,7 +685,7 @@ public final class TimeEraseFractureEffect {
 
         // Selected exposed top-surface columns seed individual large 3D boulders.
         // The cascade is deterministic and never modifies world blocks.
-        createSurfaceBlockFragments(level, player, random);
+        createSurfaceBlockFragments(level, random);
         createFragmentCascade(random);
     }
 
@@ -693,19 +693,12 @@ public final class TimeEraseFractureEffect {
      * Sample exposed ground columns, then distribute up to 100 massive, chunky 3D
      * rocks around the player while keeping the camera-forward view corridor clear.
      */
-    private static void createSurfaceBlockFragments(ClientLevel level, LocalPlayer player, Random random) {
+    private static void createSurfaceBlockFragments(ClientLevel level, Random random) {
         int centerBlockX = (int) Math.floor(centerX);
         int centerBlockZ = (int) Math.floor(centerZ);
         int radiusSquared = FRAGMENT_RADIUS * FRAGMENT_RADIUS;
         BlockPos.MutableBlockPos blockPos = new BlockPos.MutableBlockPos();
         List<BlockSnapshot> candidates = new ArrayList<>(FRAGMENT_RADIUS * FRAGMENT_RADIUS * 3);
-        Vec3 playerLook = player.getLookAngle();
-        double horizontalLookLength = Math.sqrt(
-                playerLook.x * playerLook.x + playerLook.z * playerLook.z);
-        double forwardX = horizontalLookLength > 1.0E-5D
-                ? playerLook.x / horizontalLookLength : 0.0D;
-        double forwardZ = horizontalLookLength > 1.0E-5D
-                ? playerLook.z / horizontalLookLength : 1.0D;
 
         for (int x = centerBlockX - FRAGMENT_RADIUS; x <= centerBlockX + FRAGMENT_RADIUS; x++) {
             int dx = x - centerBlockX;
@@ -2889,7 +2882,6 @@ public final class TimeEraseFractureEffect {
     private static final class View {
         final double x, y, z;
         final double lookX, lookY, lookZ;
-        final double flatLookX, flatLookZ;
 
         View(Camera camera) {
             Vec3 position = camera.getPosition();
@@ -2903,8 +2895,6 @@ public final class TimeEraseFractureEffect {
             lookX = -Math.sin(yaw) * horizontal;
             lookY = -Math.sin(pitch);
             lookZ = Math.cos(yaw) * horizontal;
-            flatLookX = -Math.sin(yaw);
-            flatLookZ = Math.cos(yaw);
         }
     }
 

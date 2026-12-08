@@ -1,35 +1,25 @@
-# Time Erase grounded 3D rock crumble
+# Time Erase 3D rock crumble
 
-## Scope
+## Placement
 
-- Only debris placement, live camera-space culling, debris motion, staged crumble timing and camera-shake duration are changed.
-- The pink transition, Stand/character visuals, aura, sound routing, 1.60 s ground-crack start and world-hide timing are left untouched.
+- Large boulders are sampled from exposed ground columns in a 13-block radius.
+- The forward sector is open again: pieces can appear in front, to the sides and behind the player.
+- A live camera-distance guard still keeps oversized fragments out of the immediate space around the camera, so forward pieces remain at a readable distance rather than spawning against the player's face.
+- Each large boulder uses its actual lowest mesh vertex to calculate the world Y position, keeping its base against the sampled surface.
+- Large pieces remain irregular volumetric 3D boulders, not thin plates.
+- Child fragments launch outward with fast initial easing and increased spin.
 
-## Shape and placement
+## Cascade timing
 
-- Large pieces are generated from exposed ground columns within a 13-block radius.
-- Initial sampling avoids the 5-block near-player ring and a camera-facing corridor at activation.
-- Rendering now rechecks every fragment against the **live camera position and yaw every frame**. This stays correct when the player turns after activation.
-- The runtime keep-out uses each fragment's estimated mesh radius, not just its center point: fragments are hidden if they are too close to the camera or if the outer edge would intrude into a 32-degree central forward corridor.
-- This live filter applies to large boulders and their medium/small child fragments, including children while they are moving.
-- Each large boulder uses its actual lowest mesh vertex to calculate the world Y position, so its bottom rests on the sampled surface instead of being placed at an approximate floating height.
-- Large boulders no longer receive artificial lift or hover motion before the crumble.
-- Large pieces remain irregular volumetric 3D boulders with substantial width, height and depth; they are not thin plates.
-- Child fragments launch farther and use a sharper initial easing so the debris movement coincides with the start of camera shake.
-- There is no purple underglow.
+- 1.75 s (tick 35): large boulders become visible on the ground.
+- 2.30–2.45 s (ticks 46–49): large boulders crumble quickly into medium chunks during the shatter phase.
+- 2.50–2.80 s (ticks 50–56): medium chunks crumble quickly into small angular fragments.
+- 2.80–4.00 s (ticks 56–80): small fragments fade out gradually.
+- Camera shake starts with the debris launch and runs until 4.20 s (tick 84).
 
-## Hard debris limit and cascade
+## Limits and verification
 
-- Maximum generated mesh count: **300 total** (up to 100 large, 140 medium and 60 small meshes).
-- 1.75 s (tick 35): large boulders appear settled on the ground.
-- 2.30–2.50 s (ticks 46–50): large boulders crumble into medium chunks during the shatter flash.
-- 2.50–3.10 s (ticks 50–62): medium chunks crumble into smaller angular fragments.
-- 3.10–4.00 s (ticks 62–80): small fragments fade out gradually.
-- Camera shake begins on the same 2.30 s tick as the debris launch and now ends at 4.20 s, one second later than before.
-
-## Performance and verification
-
-- The three fragment lists remain capped at 300 meshes combined.
-- The fragment renderer retains distance/view checks and a translucent block-atlas pass per tier.
-- GitHub Actions verifies patch application, source compatibility and JAR packaging.
-- Build success does not prove in-game visual fidelity or FPS; those still need a live Minecraft gameplay test.
+- The three fragment tiers remain capped at 300 meshes total: 100 large, 140 medium and 60 small.
+- The renderer checks distance and camera visibility; forward pieces are no longer excluded by a central camera cone.
+- Pink transition, characters/Stand visuals, aura, audio routing and the 1.60 s crack-start timing are untouched.
+- GitHub Actions verifies patch application, source compatibility and JAR packaging. In-game visual fidelity and FPS still require a live Minecraft test.

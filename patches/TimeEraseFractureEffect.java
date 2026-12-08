@@ -82,18 +82,20 @@ public final class TimeEraseFractureEffect {
     // Massive 3D boulders split into medium rock chunks, then smaller broken pieces.
     // The three generated tiers have a hard combined ceiling of exactly 300 meshes.
     private static final int FRAGMENT_REVEAL_TICK = 33; // 1.65 s
-    // Large chunks begin crumbling before the 1.75 s white flash and finish by 2.15 s.
-    private static final int LARGE_TO_MEDIUM_START_TICK = 33;
-    private static final int LARGE_TO_MEDIUM_END_TICK = 43;
+    // Keep the large boulders whole until the white flash, then visibly crumble them.
+    private static final int LARGE_TO_MEDIUM_START_TICK = 35;
+    private static final int LARGE_TO_MEDIUM_END_TICK = 38;
     // Medium chunks begin crumbling at 2.50 s and finish by 2.80 s.
     private static final int MEDIUM_TO_SMALL_START_TICK = 50;
     private static final int MEDIUM_TO_SMALL_END_TICK = 56;
     // Small fragments then fade slowly from 2.80 s through 4.00 s.
     private static final int SMALL_FRAGMENT_FADE_START_TICK = 56;
     private static final int FRAGMENT_END_TICK = 80;
-    private static final int MAX_GROUND_FRAGMENT_COUNT = 100;
-    private static final int MAX_MEDIUM_FRAGMENT_COUNT = 140;
-    private static final int MAX_SMALL_FRAGMENT_COUNT = 60;
+    // 60 large -> 150 medium -> 90 small: enough child pieces to read as real breakup.
+    // The full cascade remains capped at 300 rendered meshes.
+    private static final int MAX_GROUND_FRAGMENT_COUNT = 60;
+    private static final int MAX_MEDIUM_FRAGMENT_COUNT = 150;
+    private static final int MAX_SMALL_FRAGMENT_COUNT = 90;
     // Wide distribution gives the oversized chunks room to remain visually separate.
     private static final int FRAGMENT_RADIUS = 13;
     // The shake starts with the debris launch and lasts one second longer: 2.30–4.20 s.
@@ -646,7 +648,7 @@ public final class TimeEraseFractureEffect {
         float largeAlpha = 1.0F - largeToMedium;
         if (largeAlpha > 0.0F) {
             renderGroundFragments(GROUND_FRAGMENTS, poseStack, buffer, view, time,
-                    largeAlpha, 1.0F - largeToMedium * 0.32F);
+                    largeAlpha, 1.0F - largeToMedium * 0.58F);
         }
 
         // Stage 2: medium 3D rock chunks move apart from the large boulders,
@@ -654,7 +656,7 @@ public final class TimeEraseFractureEffect {
         float mediumAlpha = largeToMedium * (1.0F - mediumToSmall);
         if (mediumAlpha > 0.0F) {
             renderFragmentShards(MEDIUM_FRAGMENTS, poseStack, buffer, view, time,
-                    largeToMedium, mediumAlpha, 1.0F - mediumToSmall * 0.38F);
+                    largeToMedium, mediumAlpha, 1.0F - mediumToSmall * 0.52F);
         }
 
         // Stage 3: the small fragments appear from the medium chunks and are
@@ -691,7 +693,7 @@ public final class TimeEraseFractureEffect {
 
     /**
      * Sample exposed ground columns in every direction around the player, then
-     * distribute up to 100 massive, chunky 3D rocks across the scene.
+     * distribute up to 60 massive, chunky 3D rocks across the scene.
      */
     private static void createSurfaceBlockFragments(ClientLevel level, Random random) {
         int centerBlockX = (int) Math.floor(centerX);
@@ -813,8 +815,8 @@ public final class TimeEraseFractureEffect {
     }
 
     /**
-     * Each of the 100 large boulders contributes one or two medium chunks.
-     * Sixty of those medium chunks then break into small angular fragments:
+     * Each large boulder creates about two or three distinct medium chunks.
+     * Most medium chunks then break into smaller angular fragments:
      * all three tiers together are capped at 300 meshes.
      */
     private static void createFragmentCascade(ClientLevel level, Random random) {
@@ -822,24 +824,24 @@ public final class TimeEraseFractureEffect {
         SMALL_FRAGMENTS.clear();
 
         int largeCount = GROUND_FRAGMENTS.size();
-        int mediumCount = Math.min(MAX_MEDIUM_FRAGMENT_COUNT, largeCount * 2);
+        int mediumCount = Math.min(MAX_MEDIUM_FRAGMENT_COUNT, largeCount * 3);
         for (int i = 0; i < mediumCount; i++) {
             int parentIndex = Math.min(largeCount - 1,
                     (int) ((long) i * largeCount / mediumCount));
             GroundFragment parent = GROUND_FRAGMENTS.get(parentIndex);
             float angle = random.nextFloat() * (float) (Math.PI * 2.0D)
                     + ((i & 1) == 0 ? 0.0F : (float) Math.PI);
-            float startR = parent.scale * (0.035F + random.nextFloat() * 0.045F);
-            float endR = parent.scale * (0.32F + random.nextFloat() * 0.18F);
+            float startR = parent.scale * (0.012F + random.nextFloat() * 0.025F);
+            float endR = parent.scale * (0.46F + random.nextFloat() * 0.18F);
             float sx = parent.x + (float) Math.cos(angle) * startR;
             float sz = parent.z + (float) Math.sin(angle) * startR;
             float ex = parent.x + (float) Math.cos(angle) * endR;
             float ez = parent.z + (float) Math.sin(angle) * endR;
-            float scale = parent.scale * (0.48F + random.nextFloat() * 0.14F);
+            float scale = parent.scale * (0.42F + random.nextFloat() * 0.10F);
             RockMesh mesh = createRockMesh(new Random(random.nextLong()), 1);
             boolean underfoot = squaredHorizontalDistance(parent.x, parent.z, centerX, centerZ) <= 9.0D;
-            float lift = underfoot ? 0.0F : 0.08F + random.nextFloat() * 0.14F;
-            float tilt = underfoot ? 0.30F : 0.74F;
+            float lift = underfoot ? 0.0F : 0.035F + random.nextFloat() * 0.085F;
+            float tilt = underfoot ? 0.24F : 0.60F;
             float yaw = random.nextFloat() * 360.0F;
             float pitch = randomSignedFragmentTilt(random) * tilt;
             float roll = randomSignedFragmentTilt(random) * tilt;
@@ -852,14 +854,14 @@ public final class TimeEraseFractureEffect {
                     yaw, pitch, roll, lift, parent.material, mesh));
         }
 
-        int smallCount = Math.min(MAX_SMALL_FRAGMENT_COUNT, MEDIUM_FRAGMENTS.size() * 3 / 7);
+        int smallCount = Math.min(MAX_SMALL_FRAGMENT_COUNT, MEDIUM_FRAGMENTS.size() * 3 / 5);
         for (int i = 0; i < smallCount; i++) {
             int parentIndex = Math.min(MEDIUM_FRAGMENTS.size() - 1,
                     (int) ((long) i * MEDIUM_FRAGMENTS.size() / smallCount));
             FragmentShard parent = MEDIUM_FRAGMENTS.get(parentIndex);
             float angle = random.nextFloat() * (float) (Math.PI * 2.0D);
-            float startR = parent.scale * (0.035F + random.nextFloat() * 0.05F);
-            float endR = parent.scale * (0.40F + random.nextFloat() * 0.20F);
+            float startR = parent.scale * (0.015F + random.nextFloat() * 0.025F);
+            float endR = parent.scale * (0.70F + random.nextFloat() * 0.25F);
             float sx = parent.endX + (float) Math.cos(angle) * startR;
             float sz = parent.endZ + (float) Math.sin(angle) * startR;
             float ex = parent.endX + (float) Math.cos(angle) * endR;
@@ -867,7 +869,7 @@ public final class TimeEraseFractureEffect {
             float scale = parent.scale * (0.30F + random.nextFloat() * 0.10F);
             RockMesh mesh = createRockMesh(new Random(random.nextLong()), 2);
             boolean underfoot = squaredHorizontalDistance(parent.endX, parent.endZ, centerX, centerZ) <= 9.0D;
-            float lift = underfoot ? 0.0F : 0.025F + random.nextFloat() * 0.075F;
+            float lift = underfoot ? 0.0F : 0.012F + random.nextFloat() * 0.045F;
             float tilt = underfoot ? 0.34F : 0.90F;
             float yaw = random.nextFloat() * 360.0F;
             float pitch = randomSignedFragmentTilt(random) * tilt;
@@ -1080,8 +1082,8 @@ public final class TimeEraseFractureEffect {
                                              MultiBufferSource.BufferSource buffer, View camera,
                                              float time, float progress, float alpha,
                                              float scaleMultiplier) {
-        // Fast first-frame displacement makes the debris launch read with the shake.
-        float eased = 1.0F - (float) Math.pow(1.0F - progress, 4.0D);
+        // A short, smooth lateral separation reads as fracturing instead of teleporting.
+        float eased = 1.0F - (float) Math.pow(1.0F - progress, 3.0D);
         List<GroundFragment> renderList = new ArrayList<>(fragments.size());
         for (FragmentShard shard : fragments) {
             float x = shard.startX + (shard.endX - shard.startX) * eased;

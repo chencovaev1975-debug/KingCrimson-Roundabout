@@ -27,3 +27,5 @@
 ## Verification status
 
 GitHub Actions compilation can verify source compatibility, mixin application and the packaged Fabric JAR. It cannot prove the live Minecraft image or final perceived synchronization. A gameplay capture is still required to confirm those visually and aurally.
+
+The build patch modifies the clean upstream LevelRenderer TAIL hook, then inserts a separate shake-restore hook.

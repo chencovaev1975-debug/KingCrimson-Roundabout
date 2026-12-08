@@ -832,9 +832,9 @@ public final class TimeEraseFractureEffect {
                         mediumScale * 1.38F, large.material,
                         createRockMesh(new Random(random.nextLong()), 1),
                         mediumSpawn, mediumDriftX, mediumDriftY, mediumDriftZ,
-                        (random.nextFloat() - 0.5F) * 58.0F,
-                        (random.nextFloat() - 0.5F) * 42.0F,
-                        (random.nextFloat() - 0.5F) * 42.0F
+                        (random.nextFloat() - 0.5F) * 18.0F,
+                        (random.nextFloat() - 0.5F) * 12.0F,
+                        (random.nextFloat() - 0.5F) * 12.0F
                 );
                 MEDIUM_GROUND_FRAGMENTS.add(medium);
 
@@ -862,9 +862,9 @@ public final class TimeEraseFractureEffect {
                             (float) Math.cos(chipAngle) * chipSpeed,
                             0.045F + random.nextFloat() * 0.09F,
                             (float) Math.sin(chipAngle) * chipSpeed,
-                            (random.nextFloat() - 0.5F) * 92.0F,
-                            (random.nextFloat() - 0.5F) * 78.0F,
-                            (random.nextFloat() - 0.5F) * 78.0F
+                            (random.nextFloat() - 0.5F) * 36.0F,
+                            (random.nextFloat() - 0.5F) * 28.0F,
+                            (random.nextFloat() - 0.5F) * 28.0F
                     ));
                 }
             }

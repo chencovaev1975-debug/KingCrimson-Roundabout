@@ -325,6 +325,9 @@ replace_once(
 replace_once(
     renderer,
     """        RenderCallbackRegistry.roundabout$LEVEL_RENDER_FINISH(partialTick);
+
+    }""",
+    """        RenderCallbackRegistry.roundabout$LEVEL_RENDER_FINISH(partialTick);
         $$0.pushPose();
         try {
             TimeEraseFractureEffect.render($$0, this.renderBuffers.bufferSource(), $$4, partialTick);
@@ -334,7 +337,7 @@ replace_once(
         TimeEraseFractureEffect.removeCameraShake($$0);
 
     }""",
-    "restore camera pose after Time Erase shake"
+    "render debris at renderLevel TAIL and restore camera pose"
 )
 
 

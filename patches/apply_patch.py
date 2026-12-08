@@ -226,6 +226,70 @@ if "import net.hydra.jojomod.client.TimeEraseFractureEffect;" not in renderer.re
     if source.count(marker) != 1:
         raise SystemExit("import TimeEraseFractureEffect: expected one ClientUtil import")
     renderer.write_text(source.replace(marker, marker + "\nimport net.hydra.jojomod.client.TimeEraseFractureEffect;", 1), encoding="utf-8")
+# Suppress Roundabout's legacy whole-block fragments during Time Erase.
+# These render complete block models and can leave beds/chests floating in the void.
+replace_once(
+    renderer,
+    """    public void rdbt$renderTerrainFragments(
+            PoseStack poseStack,
+            MultiBufferSource buffer,
+            Camera camera,
+            float partialTick
+    ) {
+        Player pl = Minecraft.getInstance().player;""",
+    """    public void rdbt$renderTerrainFragments(
+            PoseStack poseStack,
+            MultiBufferSource buffer,
+            Camera camera,
+            float partialTick
+    ) {
+        if (TimeEraseFractureEffect.shouldHideWorldObjects()) {
+            ClientEffectUtil.terrainFragments.clear();
+            return;
+        }
+        Player pl = Minecraft.getInstance().player;""",
+    "hide legacy whole-block TerrainFragments during Time Erase"
+)
+
+# Hide dropped item entities while preserving living entities and red projections.
+replace_once(
+    renderer,
+    """        if (entity != null){
+            IEntityAndData entityAndData = ((IEntityAndData)entity);""",
+    """        if (entity != null){
+            if (TimeEraseFractureEffect.shouldHideWorldObjects()
+                    && entity instanceof net.minecraft.world.entity.item.ItemEntity) {
+                ci.cancel();
+                return;
+            }
+            IEntityAndData entityAndData = ((IEntityAndData)entity);""",
+    "hide dropped item entities during Time Erase"
+)
+
+# Hide chest block-entity models, rendered separately from chunk geometry.
+renderer_source = renderer.read_text(encoding="utf-8")
+if "roundabout$hideTimeEraseChests" not in renderer_source:
+    close = renderer_source.rfind("}")
+    if close < 0: raise SystemExit("Time Erase chest filter: class closing brace not found")
+    chest_redirect = """
+    @org.spongepowered.asm.mixin.injection.Redirect(
+            method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
+            at = @At(value = "INVOKE",
+                    target = "Lnet/minecraft/client/renderer/blockentity/BlockEntityRenderDispatcher;render(Lnet/minecraft/world/level/block/entity/BlockEntity;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;)V"),
+            require = 1)
+    private void roundabout$hideTimeEraseChests(
+            net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher dispatcher,
+            net.minecraft.world.level.block.entity.BlockEntity blockEntity,
+            float partialTick, PoseStack poseStack, MultiBufferSource buffer) {
+        if (TimeEraseFractureEffect.shouldHideWorldObjects()
+                && (blockEntity instanceof net.minecraft.world.level.block.entity.ChestBlockEntity
+                || blockEntity instanceof net.minecraft.world.level.block.entity.EnderChestBlockEntity)) {
+            return;
+        }
+        dispatcher.render(blockEntity, partialTick, poseStack, buffer);
+    }
+"""
+    renderer.write_text(renderer_source[:close] + chest_redirect + renderer_source[close:], encoding="utf-8")
 
 # Apply a strictly vertical, temporary pose offset at renderLevel HEAD and undo it
 # at TAIL. No camera yaw/pitch/FOV or player position is modified.

@@ -305,6 +305,14 @@ public final class TimeEraseFractureEffect {
         return elapsedTicks + Minecraft.getInstance().getFrameTime() >= NORMAL_CHUNK_HIDE_TICK;
     }
 
+    /**
+     * Hides residual world clutter for the complete Time Erase scene, including
+     * the short native fade-out window after the ability key is released.
+     */
+    public static boolean shouldHideWorldObjects() {
+        return effectActive && ClientUtil.renderTimeErase();
+    }
+
     /** Reset the chunk shader tint at the end of each brightened chunk layer. */
     public static boolean isWorldBlockFadeActive() {
         if (!effectActive) return false;

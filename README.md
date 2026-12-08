@@ -16,6 +16,8 @@ Personal modified Roundabout build for Minecraft Java 1.20.1 / Fabric. Based on 
 - The slab field fades away from 3.90 to 4.00 seconds, leaving only the native cosmic skybox at 4.00 seconds.
 - The existing subtle camera shake still begins at 2.30 seconds; normal world rendering returns immediately when Time Erase ends.
 - Debris uses an opaque, double-sided cutout render type and is drawn after the main terrain pass, not before it.
+- Roundabout's legacy whole-block terrain fragments are suppressed during Time Erase, so beds and other recognisable block models cannot linger in the void.
+- Dropped item entities and chest/ender-chest block-entity models are hidden for the same scene window; living entities and their red future projections remain visible.
 - The geometry is client-side only: no block states, collision, entities, or server world state are modified.
 - The existing screen-space neon transition is retained unchanged.
 - Existing red future-position projections, smoothing, body offset, and subtle residue remain enabled.

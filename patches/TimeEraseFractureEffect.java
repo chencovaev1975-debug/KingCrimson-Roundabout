@@ -86,7 +86,7 @@ public final class TimeEraseFractureEffect {
     private static final int SMALL_FRAGMENT_FADE_START_TICK = 71; // 3.55 s
     private static final int FRAGMENT_END_TICK = 80; // 4.00 s
     private static final int MEDIUM_HANDOFF_TICKS = 5;
-    private static final int MEDIUM_SHARDS_PER_LARGE = 3;
+    private static final int MEDIUM_SHARDS_PER_LARGE = 1;
     private static final int SMALL_SHARDS_PER_MEDIUM = 2;
     private static final int CAMERA_SHAKE_END_TICK = 64;
     private static final int CUSTOM_THEME_TICK = 84;
@@ -760,9 +760,9 @@ public final class TimeEraseFractureEffect {
                 // Keep the slab bodies partly embedded. Each one has its own
                 // independent pitch and roll, so opposite edges bite into/lift
                 // from the ground rather than all lying on a flat plane.
-                float visualGroundY = (float) Math.max(centerY - 3.0D,
-                        Math.min(centerY + 2.0D, groundY));
-                float worldY = visualGroundY + 0.16F + scale * 0.14F;
+                float visualGroundY = (float) Math.max(centerY - 3.0D, groundY);
+                // Lift the shard bases enough to keep them visible above varied terrain.
+                float worldY = visualGroundY + 0.48F + scale * 0.18F;
                 float yaw = random.nextFloat() * 360.0F;
                 float pitch = randomSignedFragmentTilt(random);
                 float roll = randomSignedFragmentTilt(random);
@@ -806,9 +806,8 @@ public final class TimeEraseFractureEffect {
 
                     BlockState material = sampleFragmentMaterial(level, blockX, groundY, blockZ);
                     RockMesh mesh = createRockMesh(new Random(random.nextLong()), sizeClass);
-                    float visualGroundY = (float) Math.max(centerY - 3.0D,
-                            Math.min(centerY + 2.0D, groundY));
-                    float worldY = visualGroundY + 0.16F + scale * 0.14F;
+                    float visualGroundY = (float) Math.max(centerY - 3.0D, groundY);
+                    float worldY = visualGroundY + 0.48F + scale * 0.18F;
                     float yaw = random.nextFloat() * 360.0F;
                     float pitch = randomSignedFragmentTilt(random);
                     float roll = randomSignedFragmentTilt(random);
@@ -823,6 +822,90 @@ public final class TimeEraseFractureEffect {
                 }
             }
         }
+
+        // Guarantee all 36 requested anchors even on uneven or partially unloaded terrain.
+        // Preferred positions follow the same three rings as the normal placement pass.
+        for (int targetIndex = 0;
+             targetIndex < count * 16 && GROUND_FRAGMENTS.size() < count;
+             targetIndex++) {
+            int ringIndex;
+            int ringPosition;
+            int ringCount;
+            if (targetIndex < innerCount) {
+                ringIndex = 0;
+                ringPosition = targetIndex;
+                ringCount = innerCount;
+            } else if (targetIndex < innerCount + middleCount) {
+                ringIndex = 1;
+                ringPosition = targetIndex - innerCount;
+                ringCount = middleCount;
+            } else {
+                ringIndex = 2;
+                ringPosition = (targetIndex - innerCount - middleCount) % Math.max(1, count - innerCount - middleCount);
+                ringCount = count - innerCount - middleCount;
+            }
+
+            float ringOffset = ringIndex == 0 ? 0.0F : (float) Math.PI / ringCount;
+            float angle = baseAngle + ringOffset
+                    + (float) (Math.PI * 2.0D * ringPosition / ringCount)
+                    + (random.nextFloat() - 0.5F) * 0.045F;
+            double radius = ringRadii[ringIndex] + (random.nextDouble() - 0.5D) * 0.35D;
+            float worldX = (float) (centerX + Math.cos(angle) * radius);
+            float worldZ = (float) (centerZ + Math.sin(angle) * radius);
+            int blockX = (int) Math.floor(worldX);
+            int blockZ = (int) Math.floor(worldZ);
+            int sampledGroundY = level.getHeight(
+                    Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, blockX, blockZ);
+            int groundY = sampledGroundY > level.getMinBuildHeight()
+                    ? sampledGroundY : (int) Math.floor(centerY) - 1;
+
+            boolean separated = true;
+            for (GroundFragment other : GROUND_FRAGMENTS) {
+                double dx = worldX - other.x;
+                double dz = worldZ - other.z;
+                if (dx * dx + dz * dz < 1.8D * 1.8D) {
+                    separated = false;
+                    break;
+                }
+            }
+            if (!separated) continue;
+
+            float scale = 1.45F + random.nextFloat() * 0.30F;
+            float footprint = scale * 1.30F;
+            BlockState material = sampleFragmentMaterial(level, blockX, groundY, blockZ);
+            RockMesh mesh = createRockMesh(new Random(random.nextLong()), sizeClass);
+            float visualGroundY = (float) Math.max(centerY - 3.0D, groundY);
+            float worldY = visualGroundY + 0.48F + scale * 0.18F;
+            GROUND_FRAGMENTS.add(new GroundFragment(
+                    worldX, worldY, worldZ, scale,
+                    random.nextFloat() * 360.0F,
+                    randomSignedFragmentTilt(random),
+                    randomSignedFragmentTilt(random),
+                    random.nextFloat() * (float) (Math.PI * 2.0D),
+                    0.010F, footprint, material, mesh));
+        }
+
+        // Last-resort fill: keep the target count deterministic if a dimension
+        // has no terrain heightmap at all. These anchors sit around the player.
+        while (GROUND_FRAGMENTS.size() < count) {
+            int index = GROUND_FRAGMENTS.size();
+            float angle = baseAngle + (float) (Math.PI * 2.0D * index / count);
+            double radius = ringRadii[index < innerCount ? 0 : index < innerCount + middleCount ? 1 : 2];
+            float worldX = (float) (centerX + Math.cos(angle) * radius);
+            float worldZ = (float) (centerZ + Math.sin(angle) * radius);
+            int blockX = (int) Math.floor(worldX);
+            int blockZ = (int) Math.floor(worldZ);
+            int groundY = (int) Math.floor(centerY) - 1;
+            float scale = 1.45F + random.nextFloat() * 0.30F;
+            BlockState material = sampleFragmentMaterial(level, blockX, groundY, blockZ);
+            RockMesh mesh = createRockMesh(new Random(random.nextLong()), sizeClass);
+            GROUND_FRAGMENTS.add(new GroundFragment(
+                    worldX, (float) Math.max(centerY - 3.0D, groundY) + 0.48F + scale * 0.18F,
+                    worldZ, scale, random.nextFloat() * 360.0F,
+                    randomSignedFragmentTilt(random), randomSignedFragmentTilt(random),
+                    random.nextFloat() * (float) (Math.PI * 2.0D),
+                    0.010F, scale * 1.30F, material, mesh));
+        }
     }
 
     /** Children inherit the already-created slab positions; this does not resample terrain. */
@@ -834,13 +917,13 @@ public final class TimeEraseFractureEffect {
                 float angle = parent.yaw * ((float) Math.PI / 180.0F)
                         + (float) (Math.PI * 2.0D * i / MEDIUM_SHARDS_PER_LARGE)
                         + (random.nextFloat() - 0.5F) * 0.54F;
-                float startR = parent.scale * (0.28F + random.nextFloat() * 0.12F);
-                float endR = parent.scale * (0.92F + random.nextFloat() * 0.20F);
+                float startR = parent.scale * (0.18F + random.nextFloat() * 0.07F);
+                float endR = parent.scale * (0.56F + random.nextFloat() * 0.16F);
                 float sx = parent.x + (float) Math.cos(angle) * startR;
                 float sy = parent.y + (random.nextFloat() - 0.5F) * 0.12F;
                 float sz = parent.z + (float) Math.sin(angle) * startR;
                 float ex = parent.x + (float) Math.cos(angle) * endR;
-                float ey = parent.y + (random.nextFloat() - 0.45F) * 0.42F;
+                float ey = parent.y + 0.10F + random.nextFloat() * 0.16F;
                 float ez = parent.z + (float) Math.sin(angle) * endR;
                 float scale = parent.scale * (0.38F + random.nextFloat() * 0.08F);
                 RockMesh mesh = createRockMesh(new Random(random.nextLong()), 1);
@@ -1010,7 +1093,7 @@ public final class TimeEraseFractureEffect {
     private static void renderFragmentShards(List<FragmentShard> fragments, PoseStack poseStack,
                                              MultiBufferSource.BufferSource buffer, View camera,
                                              float time, float progress, float alpha) {
-        float eased = progress * progress * (3.0F - 2.0F * progress);
+        float eased = 1.0F - (float) Math.pow(1.0F - progress, 3.2D);
         List<GroundFragment> renderList = new ArrayList<>(fragments.size());
         for (FragmentShard shard : fragments) {
             float x = shard.startX + (shard.endX - shard.startX) * eased;

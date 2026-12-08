@@ -82,18 +82,22 @@ public final class TimeEraseFractureEffect {
     // Massive 3D boulders split into medium rock chunks, then smaller broken pieces.
     // The three generated tiers have a hard combined ceiling of exactly 300 meshes.
     private static final int FRAGMENT_REVEAL_TICK = 35; // 1.75 s
-    private static final int LARGE_TO_MEDIUM_START_TICK = 39;
+    // Large boulders begin crumbling on the 2.30 s shatter flash and finish at 2.50 s.
+    private static final int LARGE_TO_MEDIUM_START_TICK = SHATTER_TICK;
     private static final int LARGE_TO_MEDIUM_END_TICK = 50;
+    // At exactly 2.50 s the medium chunks begin crumbling into small fragments.
     private static final int MEDIUM_TO_SMALL_START_TICK = 50;
-    private static final int MEDIUM_TO_SMALL_END_TICK = 58;
-    private static final int SMALL_FRAGMENT_FADE_START_TICK = 68;
+    private static final int MEDIUM_TO_SMALL_END_TICK = 62;
+    // Small fragments then fade slowly from 3.10 s through 4.00 s.
+    private static final int SMALL_FRAGMENT_FADE_START_TICK = 62;
     private static final int FRAGMENT_END_TICK = 80;
     private static final int MAX_GROUND_FRAGMENT_COUNT = 100;
     private static final int MAX_MEDIUM_FRAGMENT_COUNT = 140;
     private static final int MAX_SMALL_FRAGMENT_COUNT = 60;
     // Wide distribution gives the oversized chunks room to remain visually separate.
     private static final int FRAGMENT_RADIUS = 13;
-    private static final int CAMERA_SHAKE_END_TICK = 64;
+    // The shake starts with the debris launch and lasts one second longer: 2.30–4.20 s.
+    private static final int CAMERA_SHAKE_END_TICK = 84;
     private static final int CUSTOM_THEME_TICK = 84;
     private static final int ROCK_LIFETIME_TICKS = 50;
     private static final int ROCK_FADE_TICKS = 10;
@@ -633,9 +637,9 @@ public final class TimeEraseFractureEffect {
                 / (float) (LARGE_TO_MEDIUM_END_TICK - LARGE_TO_MEDIUM_START_TICK));
         float mediumToSmall = clamp01((time - MEDIUM_TO_SMALL_START_TICK)
                 / (float) (MEDIUM_TO_SMALL_END_TICK - MEDIUM_TO_SMALL_START_TICK));
-        float finalFade = time < SMALL_FRAGMENT_FADE_START_TICK ? 1.0F
-                : 1.0F - clamp01((time - SMALL_FRAGMENT_FADE_START_TICK)
-                        / (float) (FRAGMENT_END_TICK - SMALL_FRAGMENT_FADE_START_TICK));
+        float fadeProgress = clamp01((time - SMALL_FRAGMENT_FADE_START_TICK)
+                / (float) (FRAGMENT_END_TICK - SMALL_FRAGMENT_FADE_START_TICK));
+        float finalFade = 1.0F - fadeProgress * fadeProgress * (3.0F - 2.0F * fadeProgress);
 
         // Stage 1: the original giant, thick boulders are fully visible.
         // They shrink and fade as their daughter chunks split away.
@@ -695,12 +699,27 @@ public final class TimeEraseFractureEffect {
         int radiusSquared = FRAGMENT_RADIUS * FRAGMENT_RADIUS;
         BlockPos.MutableBlockPos blockPos = new BlockPos.MutableBlockPos();
         List<BlockSnapshot> candidates = new ArrayList<>(FRAGMENT_RADIUS * FRAGMENT_RADIUS * 3);
+        Vec3 playerLook = player.getLookAngle();
+        double horizontalLookLength = Math.sqrt(
+                playerLook.x * playerLook.x + playerLook.z * playerLook.z);
+        double forwardX = horizontalLookLength > 1.0E-5D
+                ? playerLook.x / horizontalLookLength : 0.0D;
+        double forwardZ = horizontalLookLength > 1.0E-5D
+                ? playerLook.z / horizontalLookLength : 1.0D;
 
         for (int x = centerBlockX - FRAGMENT_RADIUS; x <= centerBlockX + FRAGMENT_RADIUS; x++) {
             int dx = x - centerBlockX;
             for (int z = centerBlockZ - FRAGMENT_RADIUS; z <= centerBlockZ + FRAGMENT_RADIUS; z++) {
                 int dz = z - centerBlockZ;
-                if (dx * dx + dz * dz > radiusSquared) continue;
+                int distanceSquared = dx * dx + dz * dz;
+                // Keep a clear ring around the player and a camera-facing corridor.
+                if (distanceSquared > radiusSquared || distanceSquared < 25) continue;
+                double forwardDistance = dx * forwardX + dz * forwardZ;
+                double lateralDistance = Math.abs(dx * forwardZ - dz * forwardX);
+                if (forwardDistance > 0.0D
+                        && lateralDistance < 4.0D + forwardDistance * 0.18D) {
+                    continue;
+                }
 
                 int surfaceY = findTerrainSurfaceY(level, x, z);
                 if (surfaceY == Integer.MIN_VALUE) continue;
@@ -746,31 +765,28 @@ public final class TimeEraseFractureEffect {
         }
 
         for (BlockSnapshot source : selected) {
-            // Most boulders remain embedded against the fractured ground.
-            // A smaller number are lifted into the air, at different heights.
-            float liftRoll = random.nextFloat();
-            float lift = liftRoll < 0.82F ? random.nextFloat() * 0.14F
-                    : liftRoll < 0.96F ? 0.40F + random.nextFloat() * 1.10F
-                    : 1.55F + random.nextFloat() * 1.35F;
-
             float worldX = source.x + 0.5F + (random.nextFloat() - 0.5F) * 0.30F;
             float worldZ = source.z + 0.5F + (random.nextFloat() - 0.5F) * 0.30F;
-            // Each mesh is itself a thick irregular boulder; this scale makes
-            // its footprint roughly 3–6 blocks wide and its body visibly deep.
+            // Each boulder is wide and thick; keep its lower mesh vertices exactly
+            // on the sampled surface instead of suspending the object above it.
             float scale = 1.65F + random.nextFloat() * 0.55F;
-            float worldY = source.y + scale * 0.74F + lift;
-
-            float tilt = lift > 1.50F ? 0.50F : lift > 0.35F ? 0.34F : 0.20F;
-            float yaw = random.nextFloat() * 360.0F;
-            float pitch = randomSignedFragmentTilt(random) * tilt;
-            float roll = randomSignedFragmentTilt(random) * tilt;
             RockMesh mesh = createRockMesh(new Random(random.nextLong()), 0);
+            float lowestMeshY = Float.POSITIVE_INFINITY;
+            for (float[] vertex : mesh.vertices) {
+                lowestMeshY = Math.min(lowestMeshY, vertex[1]);
+            }
+            float worldY = source.y + 1.06F - lowestMeshY * scale;
+
+            // Grounded chunks settle with only a trace of angular variation.
+            float yaw = random.nextFloat() * 360.0F;
+            float pitch = randomSignedFragmentTilt(random) * 0.012F;
+            float roll = randomSignedFragmentTilt(random) * 0.012F;
 
             GROUND_FRAGMENTS.add(new GroundFragment(
                     worldX, worldY, worldZ,
                     scale, yaw, pitch, roll,
                     random.nextFloat() * (float) (Math.PI * 2.0D),
-                    lift > 0.35F ? 0.022F : 0.004F,
+                    0.0F,
                     1.12F, source.state, mesh));
         }
     }
@@ -793,12 +809,12 @@ public final class TimeEraseFractureEffect {
             float angle = random.nextFloat() * (float) (Math.PI * 2.0D)
                     + ((i & 1) == 0 ? 0.0F : (float) Math.PI);
             float startR = parent.scale * (0.035F + random.nextFloat() * 0.045F);
-            float endR = parent.scale * (0.27F + random.nextFloat() * 0.17F);
+            float endR = parent.scale * (0.32F + random.nextFloat() * 0.18F);
             float sx = parent.x + (float) Math.cos(angle) * startR;
             float sy = parent.y + (random.nextFloat() - 0.5F) * 0.06F;
             float sz = parent.z + (float) Math.sin(angle) * startR;
             float ex = parent.x + (float) Math.cos(angle) * endR;
-            float ey = parent.y + 0.16F + random.nextFloat() * 0.56F;
+            float ey = parent.y + 0.28F + random.nextFloat() * 0.66F;
             float ez = parent.z + (float) Math.sin(angle) * endR;
             float scale = parent.scale * (0.48F + random.nextFloat() * 0.14F);
             RockMesh mesh = createRockMesh(new Random(random.nextLong()), 1);
@@ -815,12 +831,12 @@ public final class TimeEraseFractureEffect {
             FragmentShard parent = MEDIUM_FRAGMENTS.get(parentIndex);
             float angle = random.nextFloat() * (float) (Math.PI * 2.0D);
             float startR = parent.scale * (0.035F + random.nextFloat() * 0.05F);
-            float endR = parent.scale * (0.34F + random.nextFloat() * 0.18F);
+            float endR = parent.scale * (0.40F + random.nextFloat() * 0.20F);
             float sx = parent.endX + (float) Math.cos(angle) * startR;
             float sy = parent.endY + (random.nextFloat() - 0.5F) * 0.06F;
             float sz = parent.endZ + (float) Math.sin(angle) * startR;
             float ex = parent.endX + (float) Math.cos(angle) * endR;
-            float ey = parent.endY + (random.nextFloat() - 0.5F) * parent.scale * 0.40F;
+            float ey = parent.endY + (random.nextFloat() - 0.5F) * parent.scale * 0.48F;
             float ez = parent.endZ + (float) Math.sin(angle) * endR;
             float scale = parent.scale * (0.30F + random.nextFloat() * 0.10F);
             RockMesh mesh = createRockMesh(new Random(random.nextLong()), 2);
@@ -982,13 +998,14 @@ public final class TimeEraseFractureEffect {
                                              MultiBufferSource.BufferSource buffer, View camera,
                                              float time, float progress, float alpha,
                                              float scaleMultiplier) {
-        float eased = 1.0F - (float) Math.pow(1.0F - progress, 3.2D);
+        // Fast first-frame displacement makes the debris launch read with the shake.
+        float eased = 1.0F - (float) Math.pow(1.0F - progress, 4.0D);
         List<GroundFragment> renderList = new ArrayList<>(fragments.size());
         for (FragmentShard shard : fragments) {
             float x = shard.startX + (shard.endX - shard.startX) * eased;
             float y = shard.startY + (shard.endY - shard.startY) * eased;
             float z = shard.startZ + (shard.endZ - shard.startZ) * eased;
-            float spin = eased * (shard.scale > 0.65F ? 22.0F : 34.0F);
+            float spin = eased * (shard.scale > 0.65F ? 28.0F : 40.0F);
             renderList.add(new GroundFragment(x, y, z, shard.scale * scaleMultiplier,
                     shard.yaw + spin, shard.pitch + spin * 0.32F, shard.roll - spin * 0.24F,
                     (float) (Math.PI * 2.0D) * (shard.scale + 0.5F), 0.006F,

@@ -893,6 +893,10 @@ public final class TimeEraseFractureEffect {
             double dx = fragment.x - camera.x;
             double dz = fragment.z - camera.z;
             if (dx * dx + dz * dz > maxDistanceSquared) continue;
+            // Re-evaluate against the live camera every frame. This prevents
+            // large chunks (and their children) from entering the player's
+            // current forward view even if the camera turns after activation.
+            if (isInsideCameraClearZone(fragment.x, fragment.z, camera, fragment.scale)) continue;
             if (!isInView(fragment.x, fragment.y, fragment.z, camera)) continue;
 
             TextureAtlasSprite sprite = spriteCache.get(fragment.material);
@@ -2816,6 +2820,32 @@ public final class TimeEraseFractureEffect {
         return (float) Math.sin((t - SHATTER_TICK) * 2.15F) * 0.025F * envelope;
     }
 
+    /**
+     * Keep a live, camera-relative debris-free corridor. The exclusion accounts
+     * for the visible radius of each mesh, not just its center point, so the
+     * edge of a 3–6 block boulder cannot intrude into the central view.
+     */
+    private static boolean isInsideCameraClearZone(double x, double z, View view,
+                                                    float fragmentScale) {
+        double dx = x - view.x;
+        double dz = z - view.z;
+        double distanceSquared = dx * dx + dz * dz;
+        double distance = Math.sqrt(distanceSquared);
+        double objectRadius = Math.max(0.65D, fragmentScale * 1.85D);
+
+        // A generous close-range buffer protects the camera from oversized chunks.
+        double nearClearance = 7.0D + Math.min(objectRadius, 4.0D) * 0.50D;
+        if (distance < nearClearance) return true;
+
+        double forward = dx * view.flatLookX + dz * view.flatLookZ;
+        if (forward <= 0.0D) return false;
+
+        double lateral = Math.abs(dx * view.flatLookZ - dz * view.flatLookX);
+        double angularRadius = Math.asin(Math.min(0.95D, objectRadius / distance));
+        double clearHalfAngle = Math.toRadians(32.0D) + angularRadius;
+        return Math.atan2(lateral, forward) <= clearHalfAngle;
+    }
+
     private static boolean isInView(double x, double y, double z, View view) {
         double dx = x - view.x;
         double dy = y - view.y;
@@ -2871,6 +2901,7 @@ public final class TimeEraseFractureEffect {
     private static final class View {
         final double x, y, z;
         final double lookX, lookY, lookZ;
+        final double flatLookX, flatLookZ;
 
         View(Camera camera) {
             Vec3 position = camera.getPosition();
@@ -2884,6 +2915,8 @@ public final class TimeEraseFractureEffect {
             lookX = -Math.sin(yaw) * horizontal;
             lookY = -Math.sin(pitch);
             lookZ = Math.cos(yaw) * horizontal;
+            flatLookX = -Math.sin(yaw);
+            flatLookZ = Math.cos(yaw);
         }
     }
 

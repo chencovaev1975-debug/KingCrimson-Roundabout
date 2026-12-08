@@ -1,34 +1,32 @@
-# Time Erase massive 3D rock breakup
+# Time Erase grounded 3D rock crumble
 
 ## Scope
 
-- Only debris generation, geometry, mesh rendering and breakup timing are changed.
-- The pink transition, Stand/character visuals, aura, sound routing, camera shake, existing world-crack network and hide-world timing are untouched.
+- Only debris placement, debris motion, staged crumble timing and camera-shake duration are changed.
+- The pink transition, Stand/character visuals, aura, sound routing, 1.60 s ground-crack start and world-hide timing are left untouched.
 
 ## Shape and placement
 
-- The debris field is sampled from exposed ground columns in a 13-block radius.
-- Large pieces are **volumetric irregular boulders**, built from three offset vertex rings, a thick central body, top/bottom caps and connected chipped facets.
-- The large mesh profiles have substantial height and depth; they are not thin plates or flat sheets.
-- Large chunks are scaled to roughly 3–6 blocks wide, with different width/height/depth proportions and varied rotation.
-- Most chunks remain close to the fractured surface; a smaller share rises into the air at varied heights.
-- Neutral stone material and grayscale face shading are used; there is no purple underglow.
+- Large pieces are generated from exposed ground columns within a 13-block radius.
+- A 5-block near-player clearance and a camera-forward exclusion corridor prevent large boulders from spawning directly around the player or directly in front of the current view.
+- Each large boulder uses its actual lowest mesh vertex to calculate the world Y position, so its bottom rests on the sampled surface instead of being placed at an approximate floating height.
+- Large boulders no longer receive artificial lift or hover motion before the crumble.
+- Large pieces remain irregular volumetric 3D boulders with substantial width, height and depth; they are not thin plates.
+- Child fragments launch farther and use a sharper initial easing so the debris movement coincides with the start of camera shake.
+- There is no purple underglow.
 
 ## Hard debris limit and cascade
 
-- Maximum generated mesh count: **300 total**.
-- Up to 100 large boulders.
-- Up to 140 medium 3D chunks.
-- Up to 60 smaller angular fragments.
-- 1.75 s (tick 35): large boulders appear.
-- 1.95–2.50 s (ticks 39–50): large boulders shrink/fade while medium chunks move apart from their parent positions.
-- 2.50–2.90 s (ticks 50–58): medium chunks shrink/fade while small fragments emerge.
-- 3.40–4.00 s (ticks 68–80): remaining debris fades out.
-- Medium/small children use the same connected 3D rock mesh generator, at smaller scales.
+- Maximum generated mesh count: **300 total** (up to 100 large, 140 medium and 60 small meshes).
+- 1.75 s (tick 35): large boulders appear settled on the ground.
+- 2.30–2.50 s (ticks 46–50): large boulders crumble into medium chunks during the shatter flash.
+- 2.50–3.10 s (ticks 50–62): medium chunks crumble into smaller angular fragments.
+- 3.10–4.00 s (ticks 62–80): small fragments fade out gradually.
+- Camera shake begins on the same 2.30 s tick as the debris launch and now ends at 4.20 s, one second later than before.
 
 ## Performance and verification
 
-- The previous thousands-of-chips cascade is removed; the three fragment lists are capped at 300 meshes combined.
-- The fragment renderer uses distance/view checks and a single translucent block-atlas pass per tier.
+- The three fragment lists remain capped at 300 meshes combined.
+- The fragment renderer retains distance/view checks and a translucent block-atlas pass per tier.
 - GitHub Actions verifies patch application, source compatibility and JAR packaging.
 - Build success does not prove in-game visual fidelity or FPS; those still need a live Minecraft gameplay test.

@@ -83,7 +83,7 @@ public final class TimeEraseFractureEffect {
     // Large slabs break into medium chunks from 1.85–2.65 s; medium chunks
     // crumble into small chips from 2.65–3.20 s; the chips vanish by 4.00 s.
     private static final int FRAGMENT_REVEAL_TICK = 35;
-    private static final int LARGE_TO_MEDIUM_START_TICK = 37;
+    private static final int LARGE_TO_MEDIUM_START_TICK = 35;
     private static final int LARGE_TO_MEDIUM_END_TICK = 53;
     private static final int MEDIUM_TO_SMALL_START_TICK = 53;
     private static final int MEDIUM_TO_SMALL_END_TICK = 64;

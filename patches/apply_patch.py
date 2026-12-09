@@ -200,6 +200,58 @@ texture_root = root / "common/src/main/resources/assets/roundabout/textures/misc
 write_rgba_png(texture_root / "flat_white.png", 1, 1,
                lambda x, y: (255, 255, 255, 255))
 
+# A soft, turbulent alpha texture breaks up the flame shell into cloudy,
+# irregular fire instead of smooth polygonal ribbons or pointed triangles.
+import math
+
+def smooth01(value):
+    value = max(0.0, min(1.0, value))
+    return value * value * (3.0 - 2.0 * value)
+
+def lattice_noise(ix, iy):
+    n = (ix * 374761393 + iy * 668265263 + 0x9E3779B9) & 0xFFFFFFFF
+    n = ((n ^ (n >> 13)) * 1274126177) & 0xFFFFFFFF
+    n ^= n >> 16
+    return (n & 0xFFFFFF) / 16777215.0
+
+def periodic_value_noise(u, v, period_x, period_y):
+    px = u * period_x
+    py = v * period_y
+    x0 = math.floor(px)
+    y0 = math.floor(py)
+    tx = px - x0
+    ty = py - y0
+    tx = tx * tx * (3.0 - 2.0 * tx)
+    ty = ty * ty * (3.0 - 2.0 * ty)
+
+    def sample(ix, iy):
+        return lattice_noise(ix % period_x, max(0, min(period_y, iy)))
+
+    a = sample(x0, y0) * (1.0 - tx) + sample(x0 + 1, y0) * tx
+    b = sample(x0, y0 + 1) * (1.0 - tx) + sample(x0 + 1, y0 + 1) * tx
+    return a * (1.0 - ty) + b * ty
+
+def flame_texture_pixel(x, y):
+    u = x / 128.0
+    v = y / 192.0
+    warp = periodic_value_noise(u, v, 5, 8)
+    warped_u = (u + (warp - 0.5) * 0.065) % 1.0
+
+    broad = periodic_value_noise(warped_u, v, 8, 5)
+    medium = periodic_value_noise(warped_u, v, 17, 15)
+    fine = periodic_value_noise(warped_u, v, 34, 31)
+    turbulence = broad * 0.49 + medium * 0.34 + fine * 0.17
+
+    threshold = 0.29 + v * 0.12
+    cloudy_alpha = smooth01((turbulence - threshold) / 0.48)
+    body = 0.86 - 0.20 * v
+    ragged_top = 1.0 - smooth01((v - 0.88) / 0.12)
+    alpha = (0.12 + 0.88 * cloudy_alpha) * body * ragged_top
+    return (255, 255, 255, max(0, min(255, round(alpha * 255.0))))
+
+write_rgba_png(texture_root / "time_erase_flame.png", 128, 192, flame_texture_pixel)
+
+
 
 
 # Start the effect on the local client's Time Erase rising edge, and let its own

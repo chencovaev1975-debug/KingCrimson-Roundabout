@@ -367,7 +367,7 @@ update_source_once(
             ci.cancel();
             return;
         }
-        if (routed != $0) {
+        if (routed != $$0) {
             ci.cancel();
             Minecraft.getInstance().getSoundManager().play(routed);
             return;

@@ -281,24 +281,21 @@ replace_once(
     "hide legacy whole-block TerrainFragments during Time Erase"
 )
 
-# Hide dropped item and experience-orb entities while preserving living entities and projections.
+# Hide dropped items, experience orbs, fish and cave-dwelling mobs during Time Erase.
 replace_once(
     renderer,
     """        if (entity != null){
-            if (TimeEraseFractureEffect.shouldHideTimeEraseEntity(entity)) {
-                ci.cancel();
-                return;
-            }
             IEntityAndData entityAndData = ((IEntityAndData)entity);""",
     """        if (entity != null){
-            if (TimeEraseFractureEffect.shouldHideWorldObjects()
+            if (TimeEraseFractureEffect.shouldHideTimeEraseEntity(entity)
+                    || (TimeEraseFractureEffect.shouldHideWorldObjects()
                     && (entity instanceof net.minecraft.world.entity.item.ItemEntity
-                    || entity instanceof net.minecraft.world.entity.ExperienceOrb)) {
+                    || entity instanceof net.minecraft.world.entity.ExperienceOrb))) {
                 ci.cancel();
                 return;
             }
             IEntityAndData entityAndData = ((IEntityAndData)entity);""",
-    "hide dropped items and experience orbs during Time Erase"
+    "hide dropped items, experience orbs, fish and cave mobs during Time Erase"
 )
 
 # Hide chest block-entity models, rendered separately from chunk geometry.

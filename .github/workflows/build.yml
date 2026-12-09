@@ -53,7 +53,7 @@ jobs:
             encoded_url="$(printf '%s' "$share_url" | base64 -w 0 | tr '+/' '-_' | tr -d '=')"
             temp_file="$(mktemp --suffix=.ogg)"
 
-            curl --fail --location --retry 3 --retry-delay 2 \
+            curl --fail --location --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 45 \
               "https://api.onedrive.com/v1.0/shares/u!${encoded_url}/root/content" \
               --output "$temp_file"
 

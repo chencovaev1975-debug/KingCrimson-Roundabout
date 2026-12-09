@@ -718,9 +718,10 @@ update_source_once(
     // when the active punching phase begins.
     @Override
     public boolean setPowerBarrageCharge() {
+        boolean wasCharging = this.isBarrageCharging();
         this.attackTimeDuring = 0;
         this.setActivePower(PowerIndex.BARRAGE_CHARGE);
-        if (!this.self.level().isClientSide()) {
+        if (!wasCharging && !this.self.level().isClientSide()) {
             this.self.level().playSound(null, this.self.blockPosition(),
                     ModSounds.KING_CRIMSON_BARRAGE_EVENT, SoundSource.PLAYERS, 1.0F, 1.0F);
         }

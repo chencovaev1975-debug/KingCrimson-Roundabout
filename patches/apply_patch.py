@@ -234,19 +234,22 @@ def periodic_value_noise(u, v, period_x, period_y):
 def flame_texture_pixel(x, y):
     u = x / 128.0
     v = y / 192.0
-    warp = periodic_value_noise(u, v, 5, 8)
-    warped_u = (u + (warp - 0.5) * 0.065) % 1.0
+    warp = periodic_value_noise(u, v, 5, 7)
+    warped_u = (u + (warp - 0.5) * 0.045) % 1.0
 
-    broad = periodic_value_noise(warped_u, v, 8, 5)
-    medium = periodic_value_noise(warped_u, v, 17, 15)
-    fine = periodic_value_noise(warped_u, v, 34, 31)
-    turbulence = broad * 0.49 + medium * 0.34 + fine * 0.17
+    # Anisotropic noise creates soft upward fire flow, while finer layers
+    # keep the outline ragged and smoky instead of making pointed polygons.
+    broad = periodic_value_noise(warped_u, v, 8, 3)
+    medium = periodic_value_noise(warped_u, v, 19, 8)
+    fine = periodic_value_noise(warped_u, v, 38, 18)
+    detail = periodic_value_noise(warped_u, v, 61, 32)
+    turbulence = broad * 0.38 + medium * 0.30 + fine * 0.22 + detail * 0.10
 
-    threshold = 0.29 + v * 0.12
-    cloudy_alpha = smooth01((turbulence - threshold) / 0.48)
-    body = 0.86 - 0.20 * v
+    threshold = 0.27 + v * 0.15
+    cloudy_alpha = smooth01((turbulence - threshold) / 0.42)
+    body = 0.91 - 0.24 * v
     ragged_top = 1.0 - smooth01((v - 0.88) / 0.12)
-    alpha = (0.12 + 0.88 * cloudy_alpha) * body * ragged_top
+    alpha = (0.27 + 0.73 * cloudy_alpha) * body * ragged_top
     return (255, 255, 255, max(0, min(255, round(alpha * 255.0))))
 
 write_rgba_png(texture_root / "time_erase_flame.png", 128, 192, flame_texture_pixel)

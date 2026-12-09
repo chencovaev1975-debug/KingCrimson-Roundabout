@@ -99,9 +99,10 @@ public final class TimeEraseFractureEffect {
     // Wide distribution gives the oversized chunks room to remain visually separate.
     private static final int FRAGMENT_RADIUS = 13;
     // The replacement activation OGG is 2.507755 s; start the main track on the nearest 20 TPS tick.
-    private static final int SECOND_SOUND_TICK = 50;
+    // 2.507755102 s activation recording + exactly 0.20 s requested gap.
+    private static final long SECOND_SOUND_DELAY_NANOS = 2_707_755_102L;
     // Start the terrain transition at 1.50 seconds and finish it with a restrained 150 ms fade.
-    private static final int WORLD_FADE_START_TICK = 30;
+    private static final int WORLD_FADE_START_TICK = 23; // 1.15 s; fully hidden at about 1.30 s
     private static final long WORLD_FADE_DURATION_NANOS = 150_000_000L;
     private static final int ROCK_LIFETIME_TICKS = 50;
     private static final int ROCK_FADE_TICKS = 10;
@@ -159,6 +160,7 @@ public final class TimeEraseFractureEffect {
     private static int groundCrackBuildIndex;
     private static int elapsedTicks;
     private static long worldFadeStartNanos;
+    private static long activationSoundStartNanos;
     private static ClientLevel capturedLevel;
     private static double centerX;
     private static double centerY;
@@ -191,6 +193,8 @@ public final class TimeEraseFractureEffect {
                 stopMainTimeEraseSound();
                 restoreWorldAudio();
                 effectActive = false;
+                TimeEraseTerrainChunks.reset();
+                activationSoundStartNanos = 0L;
                 BLOCKS.clear();
                 GROUND_ANCHORS.clear();
                 ROCKS.clear();
@@ -211,7 +215,8 @@ public final class TimeEraseFractureEffect {
                 }
 
                 // Play the second supplied recording after the three-second intro.
-                if (abilityActive && !secondSoundPlayed && elapsedTicks >= SECOND_SOUND_TICK) {
+                if (abilityActive && !secondSoundPlayed && activationSoundStartNanos != 0L
+                        && System.nanoTime() - activationSoundStartNanos >= SECOND_SOUND_DELAY_NANOS) {
                     SimpleSoundInstance secondSound =
                             SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_PVP_MAIN_EVENT, 1.0F);
                     Minecraft.getInstance().getSoundManager().play(secondSound);
@@ -235,6 +240,7 @@ public final class TimeEraseFractureEffect {
         crackNetworkCreated = false;
         groundCrackBuildIndex = 0;
         capturedLevel = level;
+        TimeEraseTerrainChunks.capture(level, player);
         centerX = player.getX();
         centerY = player.getY();
         centerZ = player.getZ();
@@ -251,10 +257,11 @@ public final class TimeEraseFractureEffect {
         FUTURE_PARTICLE_TIMES.clear();
         muteWorldAudio();
         // Keep the activation track on MASTER so muting the PLAYERS category cannot cut it off.
+        activationSoundStartNanos = System.nanoTime();
         Minecraft.getInstance().getSoundManager().play(
                 SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_FULL_EVENT, 0.65F));
 
-        // No block capture: the terrain fades out briefly at 1.50 seconds and is then hidden.
+        // Nine client-side terrain snapshots travel with their original height and tree foliage.
     }
 
     private static void stopMainTimeEraseSound() {
@@ -265,6 +272,8 @@ public final class TimeEraseFractureEffect {
     public static void reset() {
         stopMainTimeEraseSound();
         restoreWorldAudio();
+        TimeEraseTerrainChunks.reset();
+        activationSoundStartNanos = 0L;
         BLOCKS.clear();
         GROUND_ANCHORS.clear();
         ROCKS.clear();
@@ -634,7 +643,7 @@ public final class TimeEraseFractureEffect {
     /** The PvP base intentionally renders no debris; a later pass will add the new chunk system. */
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource buffer,
                               Camera camera, float partialTick) {
-        // Deliberately empty: keep only the cosmic sky scene in this stage.
+        TimeEraseTerrainChunks.render(poseStack, buffer, camera, elapsedTicks + partialTick);
     }
 
     private static float clamp01(float value) { return Math.max(0.0F, Math.min(1.0F, value)); }

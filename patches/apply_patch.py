@@ -151,6 +151,7 @@ fracture_class.write_text(fracture_source.read_text(encoding="utf-8"), encoding=
 addon_files = {
     "TimeEraseFutureLayer.java": root / "common/src/main/java/net/hydra/jojomod/client/models/layers/TimeEraseFutureLayer.java",
     "TimeEraseParticleEngineMixin.java": root / "common/src/main/java/net/hydra/jojomod/mixin/TimeEraseParticleEngineMixin.java",
+    "TimeEraseTerrainChunks.java": root / "common/src/main/java/net/hydra/jojomod/client/TimeEraseTerrainChunks.java",
 }
 for filename, target in addon_files.items():
     source = Path(__file__).with_name(filename)
@@ -475,7 +476,7 @@ powers = root / "common/src/main/java/net/hydra/jojomod/stand/powers/PowersKingC
 update_source_once(
     powers,
     "return ClientNetworking.getAppropriateConfig().kingCrimsonSettings.timeEraseDuration;",
-    "return 240;",
+    "return 244;",
     "set Time Erase to 240 ticks (12.0 seconds) to match the two replacement recordings"
 )
 

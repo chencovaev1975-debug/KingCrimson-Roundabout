@@ -1,6 +1,7 @@
 package net.hydra.jojomod.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -8,6 +9,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
@@ -25,7 +27,7 @@ import java.util.Random;
 import java.util.Set;
 
 /**
- * Builds and animates twelve client-side pieces of the existing terrain.
+ * Builds and animates eighteen client-side pieces of the existing terrain.
  *
  * Only blocks belonging to each captured terrain patch are rendered while the
  * normal world is hidden. No world block, entity, collision shape or server
@@ -33,10 +35,10 @@ import java.util.Set;
  */
 public final class TimeEraseTerrainChunks {
     private static final float SHOW_START_TICK = 25.0F;       // 1.25 s
-    private static final float DEPARTURE_START_TICK = 28.0F; // 1.40 s
-    private static final float DEPARTURE_END_TICK = 52.0F;   // 2.60 s
-    private static final float DISSOLVE_START_TICK = 39.0F;  // 1.95 s
-    private static final float DISSOLVE_END_TICK = 52.0F;    // 2.60 s
+    private static final float DEPARTURE_START_TICK = 26.0F; // 1.30 s
+    private static final float DEPARTURE_END_TICK = 68.0F;   // 3.40 s
+    private static final float DISSOLVE_START_TICK = 50.0F;  // 2.50 s
+    private static final float DISSOLVE_END_TICK = 68.0F;    // 3.40 s
 
     private static final int GROUND_DEPTH = 3;
     private static final int MAX_BLOCKS_PER_CHUNK = 600;
@@ -61,7 +63,13 @@ public final class TimeEraseTerrainChunks {
             {11.0F, 6.0F},
             {17.0F, -2.0F},
             {-17.0F, 7.5F},
-            {3.5F, 13.0F}
+            {3.5F, 13.0F},
+            {19.0F, -7.0F},
+            {21.0F, 3.5F},
+            {-20.0F, -6.5F},
+            {-3.0F, 15.0F},
+            {8.5F, -15.0F},
+            {-20.0F, 11.0F}
     };
 
     private static final List<TerrainChunk> CHUNKS = new ArrayList<>(OFFSETS.length);
@@ -201,7 +209,7 @@ public final class TimeEraseTerrainChunks {
         float yawTurn = (random.nextFloat() - 0.5F) * 8.0F;
         float pitchTurn = (random.nextFloat() - 0.5F) * 2.2F;
         float rollTurn = (random.nextFloat() - 0.5F) * 2.2F;
-        float travel = 12.0F + random.nextFloat() * 4.0F;
+        float travel = 8.5F + random.nextFloat() * 2.5F;
         float verticalDrift = (random.nextFloat() - 0.5F) * 0.34F;
         float startYaw = (random.nextFloat() - 0.5F) * 12.0F;
 
@@ -290,12 +298,20 @@ public final class TimeEraseTerrainChunks {
         BlockRenderDispatcher dispatcher = minecraft.getBlockRenderer();
         Vec3 cameraPosition = camera.getPosition();
 
-        float detach = smoothstep((currentTick - 26.0F) / 2.0F);
+        float detach = smoothstep((currentTick - 25.0F) / 2.0F);
         float departure = smoothstep((currentTick - DEPARTURE_START_TICK)
                 / (DEPARTURE_END_TICK - DEPARTURE_START_TICK));
-        float dissolve = smoothstep((currentTick - DISSOLVE_START_TICK)
+        float fade = smoothstep((currentTick - DISSOLVE_START_TICK)
                 / (DISSOLVE_END_TICK - DISSOLVE_START_TICK));
-        float scale = 1.0F - dissolve * 0.12F;
+        float alpha = 1.0F - fade;
+
+        // During the final phase every fragment uses one shared opacity value.
+        // This replaces the old per-block hash removal that made chunks crumble
+        // into scattered individual blocks.
+        MultiBufferSource renderSource = alpha < 0.999F
+                ? renderType -> new AlphaVertexConsumer(
+                        buffer.getBuffer(RenderType.translucent()), alpha)
+                : buffer;
 
         for (TerrainChunk chunk : CHUNKS) {
             double moveX = chunk.directionX * chunk.travel * departure;
@@ -318,11 +334,9 @@ public final class TimeEraseTerrainChunks {
                         chunk.startYaw + chunk.yawTurn * departure));
                 poseStack.mulPose(Axis.XP.rotationDegrees(chunk.pitchTurn * departure));
                 poseStack.mulPose(Axis.ZP.rotationDegrees(chunk.rollTurn * departure));
-                poseStack.scale(scale, scale, scale);
                 poseStack.translate(-0.5D, 0.0D, -0.5D);
 
                 for (ChunkBlock block : chunk.blocks) {
-                    if (dissolve > 0.0F && getDissolveOrder(block) <= dissolve) continue;
                     poseStack.pushPose();
                     try {
                         poseStack.translate(
@@ -331,7 +345,7 @@ public final class TimeEraseTerrainChunks {
                                 block.z - chunk.originZ
                         );
                         dispatcher.renderSingleBlock(
-                                block.state, poseStack, buffer,
+                                block.state, poseStack, renderSource,
                                 block.packedLight, OverlayTexture.NO_OVERLAY
                         );
                     } finally {
@@ -370,14 +384,69 @@ public final class TimeEraseTerrainChunks {
         return value;
     }
 
-    private static float getDissolveOrder(ChunkBlock block) {
-        long hash = block.x * 73_428_767L ^ block.y * 912_931L ^ block.z * 438_289L;
-        hash ^= hash >>> 16;
-        hash *= 0x45d9f3bL;
-        hash ^= hash >>> 16;
-        hash *= 0x45d9f3bL;
-        hash ^= hash >>> 16;
-        return (hash & 0x7fffffffL) / (float) Integer.MAX_VALUE;
+    private static final class AlphaVertexConsumer implements VertexConsumer {
+        private final VertexConsumer delegate;
+        private final float alpha;
+
+        AlphaVertexConsumer(VertexConsumer delegate, float alpha) {
+            this.delegate = delegate;
+            this.alpha = Math.max(0.0F, Math.min(1.0F, alpha));
+        }
+
+        private int scaleAlpha(int value) {
+            return Math.max(0, Math.min(255, Math.round(value * alpha)));
+        }
+
+        @Override
+        public VertexConsumer vertex(double x, double y, double z) {
+            delegate.vertex(x, y, z);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer color(int red, int green, int blue, int sourceAlpha) {
+            delegate.color(red, green, blue, scaleAlpha(sourceAlpha));
+            return this;
+        }
+
+        @Override
+        public VertexConsumer uv(float u, float v) {
+            delegate.uv(u, v);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer overlayCoords(int u, int v) {
+            delegate.overlayCoords(u, v);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer uv2(int u, int v) {
+            delegate.uv2(u, v);
+            return this;
+        }
+
+        @Override
+        public VertexConsumer normal(float x, float y, float z) {
+            delegate.normal(x, y, z);
+            return this;
+        }
+
+        @Override
+        public void endVertex() {
+            delegate.endVertex();
+        }
+
+        @Override
+        public void defaultColor(int red, int green, int blue, int sourceAlpha) {
+            delegate.defaultColor(red, green, blue, scaleAlpha(sourceAlpha));
+        }
+
+        @Override
+        public void unsetDefaultColor() {
+            delegate.unsetDefaultColor();
+        }
     }
 
     private static final class TreeRoot {

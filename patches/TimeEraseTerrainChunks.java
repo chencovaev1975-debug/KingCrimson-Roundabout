@@ -36,9 +36,9 @@ import java.util.Set;
 public final class TimeEraseTerrainChunks {
     private static final float SHOW_START_TICK = 25.0F;       // 1.25 s
     private static final float DEPARTURE_START_TICK = 26.0F; // 1.30 s
-    private static final float DEPARTURE_END_TICK = 68.0F;   // 3.40 s
-    private static final float DISSOLVE_START_TICK = 50.0F;  // 2.50 s
-    private static final float DISSOLVE_END_TICK = 68.0F;    // 3.40 s
+    private static final float DEPARTURE_END_TICK = 42.0F;   // 2.10 s
+    private static final float DISSOLVE_START_TICK = 32.0F;  // 1.60 s
+    private static final float DISSOLVE_END_TICK = 42.0F;    // 2.10 s
 
     private static final int GROUND_DEPTH = 3;
     private static final int MAX_BLOCKS_PER_CHUNK = 600;
@@ -52,24 +52,24 @@ public final class TimeEraseTerrainChunks {
      * back and diagonal positions rather than a circular ring.
      */
     private static final float[][] OFFSETS = {
-            {10.5F, -5.8F},
-            {14.0F, -10.5F},
+            {5.8F, -3.2F},
+            {7.6F, -5.7F},
             {6.0F, -0.5F},
-            {0.5F, -10.5F},
-            {-6.0F, -4.5F},
-            {-13.0F, -10.0F},
-            {-12.0F, -1.4F},
-            {-6.0F, 6.5F},
-            {11.0F, 6.0F},
-            {17.0F, -2.0F},
-            {-17.0F, 7.5F},
-            {3.5F, 13.0F},
-            {19.0F, -7.0F},
-            {21.0F, 3.5F},
-            {-20.0F, -6.5F},
-            {-3.0F, 15.0F},
-            {8.5F, -15.0F},
-            {-20.0F, 11.0F}
+            {0.3F, -6.0F},
+            {-4.8F, -3.6F},
+            {-7.1F, -5.5F},
+            {-6.6F, -0.8F},
+            {-4.1F, 4.4F},
+            {5.5F, 3.0F},
+            {9.4F, -1.1F},
+            {-9.3F, 4.1F},
+            {1.9F, 7.1F},
+            {10.5F, -3.9F},
+            {11.5F, 1.9F},
+            {-11.1F, -3.6F},
+            {-1.7F, 8.2F},
+            {4.7F, -8.2F},
+            {-11.0F, 6.0F}
     };
 
     private static final List<TerrainChunk> CHUNKS = new ArrayList<>(OFFSETS.length);
@@ -209,7 +209,7 @@ public final class TimeEraseTerrainChunks {
         float yawTurn = (random.nextFloat() - 0.5F) * 8.0F;
         float pitchTurn = (random.nextFloat() - 0.5F) * 2.2F;
         float rollTurn = (random.nextFloat() - 0.5F) * 2.2F;
-        float travel = 8.5F + random.nextFloat() * 2.5F;
+        float travel = 2.0F + random.nextFloat() * 1.25F;
         float verticalDrift = (random.nextFloat() - 0.5F) * 0.34F;
         float startYaw = (random.nextFloat() - 0.5F) * 12.0F;
 

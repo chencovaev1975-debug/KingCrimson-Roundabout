@@ -375,13 +375,13 @@ if "TimeEraseAuraRenderer.render(" not in renderer_source:
 # The rest of the upstream handler still referred to the old obfuscated parameter names.
 # Rewrite only this handler's source segment so the original Epitaph/afterimage logic
 # continues to use the exact same PoseStack and Camera instances.
-next_inject = renderer_source.find("\\n    @Inject(", hook_start)
+next_inject = renderer_source.find("\n    @Inject(", hook_start)
 if next_inject < 0:
     raise SystemExit("Time Erase render hook: next method boundary not found")
 hook_source = renderer_source[hook_start:next_inject]
-hook_source = hook_source.replace("$0", "poseStack").replace("$4", "camera")
+dollar = chr(36)
+hook_source = hook_source.replace(dollar * 2 + "0", "poseStack").replace(dollar * 2 + "4", "camera")
 renderer_source = renderer_source[:hook_start] + hook_source + renderer_source[next_inject:]
-
 renderer.write_text(renderer_source, encoding="utf-8")
 
 

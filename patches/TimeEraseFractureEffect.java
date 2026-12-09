@@ -100,6 +100,9 @@ public final class TimeEraseFractureEffect {
     private static final int FRAGMENT_RADIUS = 13;
     // Start the second user-supplied PvP track three seconds after activation.
     private static final int SECOND_SOUND_TICK = 60;
+    // Start the terrain transition at 1.50 seconds and finish it with a restrained 150 ms fade.
+    private static final int WORLD_FADE_START_TICK = 30;
+    private static final long WORLD_FADE_DURATION_NANOS = 150_000_000L;
     private static final int ROCK_LIFETIME_TICKS = 50;
     private static final int ROCK_FADE_TICKS = 10;
     private static final int ROCK_EMERGENCE_TICKS = 7;
@@ -155,6 +158,7 @@ public final class TimeEraseFractureEffect {
     private static boolean worldAudioMuted;
     private static int groundCrackBuildIndex;
     private static int elapsedTicks;
+    private static long worldFadeStartNanos;
     private static ClientLevel capturedLevel;
     private static double centerX;
     private static double centerY;
@@ -199,6 +203,9 @@ public final class TimeEraseFractureEffect {
                 FUTURE_PARTICLE_TIMES.clear();
             } else {
                 elapsedTicks++;
+                if (elapsedTicks >= WORLD_FADE_START_TICK && worldFadeStartNanos == 0L) {
+                    worldFadeStartNanos = System.nanoTime();
+                }
 
                 // Play the second supplied recording after the three-second intro.
                 if (abilityActive && !secondSoundPlayed && elapsedTicks >= SECOND_SOUND_TICK) {
@@ -230,6 +237,7 @@ public final class TimeEraseFractureEffect {
         centerZ = player.getZ();
 
         elapsedTicks = 0;
+        worldFadeStartNanos = 0L;
         effectActive = true;
         // PvP base: no debris is generated or rendered; only the cosmic scene remains.
         secondSoundPlayed = false;
@@ -239,9 +247,11 @@ public final class TimeEraseFractureEffect {
         FUTURE_PREDICTIONS.clear();
         FUTURE_PARTICLE_TIMES.clear();
         muteWorldAudio();
+        // Keep the activation track on MASTER so muting the PLAYERS category cannot cut it off.
+        Minecraft.getInstance().getSoundManager().play(
+                SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_FULL_EVENT, 1.0F));
 
-        // No block capture: the hidden terrain is never reconstructed as a
-        // temporary layer, leaving only the native cosmic void behind.
+        // No block capture: the terrain fades out briefly at 1.50 seconds and is then hidden.
     }
 
     public static void reset() {
@@ -264,6 +274,7 @@ public final class TimeEraseFractureEffect {
         groundCracksCreated = false;
         groundCrackBuildIndex = 0;
         elapsedTicks = 0;
+        worldFadeStartNanos = 0L;
         FUTURE_PREDICTIONS.clear();
         FUTURE_PARTICLE_TIMES.clear();
     }
@@ -305,27 +316,32 @@ public final class TimeEraseFractureEffect {
      * shake begins. The frame partial tick keeps the fade smooth above 20 FPS.
      */
     /** Briefly brighten rendered block textures without turning the whole surface white. */
-    /** No brightening flash in the PvP base. */
+    /** No brightening flash: terrain dims only during the short final transition. */
     public static float getWorldBlockFadeBrightness() {
-        return 1.0F;
+        if (worldFadeStartNanos == 0L) return 1.0F;
+        double raw = (System.nanoTime() - worldFadeStartNanos)
+                / (double) WORLD_FADE_DURATION_NANOS;
+        float progress = (float) Math.max(0.0D, Math.min(1.0D, raw));
+        float eased = progress * progress * (3.0F - 2.0F * progress);
+        return 1.0F - eased;
     }
 
-    /**
-     * Hides residual world clutter for the complete Time Erase scene, including
-     * the short native fade-out window after the ability key is released.
-     */
+    private static boolean isWorldFadeComplete() {
+        return worldFadeStartNanos != 0L
+                && System.nanoTime() - worldFadeStartNanos >= WORLD_FADE_DURATION_NANOS;
+    }
+
+    /** Hide world clutter only after the 1.50 s terrain fade has finished. */
     public static boolean shouldHideWorldObjects() {
-        return effectActive && ClientUtil.renderTimeErase();
+        return effectActive && isWorldFadeComplete();
     }
 
-    /** Keeps ordinary terrain hidden so the Time Erase scene shows only the cosmic sky. */
     public static boolean shouldHideWorldBlocks() {
-        return shouldHideWorldObjects();
+        return effectActive && isWorldFadeComplete();
     }
 
-    /** No custom chunk tint is active in the PvP base. */
     public static boolean isWorldBlockFadeActive() {
-        return false;
+        return effectActive && worldFadeStartNanos != 0L && !isWorldFadeComplete();
     }
 
     public static boolean isWorldAudioMuted() {
@@ -378,6 +394,12 @@ public final class TimeEraseFractureEffect {
      */
     public static SoundInstance routeTimeEraseSound(SoundInstance sound) {
         if (sound == null) return null;
+        // The stock activation packet is replaced by our explicit MASTER-channel playback.
+        // This prevents the PLAYERS category mute from swallowing the beginning of the track.
+        if (worldAudioMuted && sound.getLocation().equals(ModSounds.TIME_ERASE_FULL_ID)
+                && sound.getSource() != SoundSource.MASTER) {
+            return null;
+        }
         // The old Roundabout end sting is intentionally removed from this cut.
         if (sound.getLocation().equals(ModSounds.TIME_ERASE_END_ID)) return null;
         if (!worldAudioMuted && !ClientUtil.isUsingTimeErase) return sound;

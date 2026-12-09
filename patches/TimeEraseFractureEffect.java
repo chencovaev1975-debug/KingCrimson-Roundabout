@@ -318,6 +318,11 @@ public final class TimeEraseFractureEffect {
         return effectActive && ClientUtil.renderTimeErase();
     }
 
+    /** Keeps ordinary terrain hidden so the Time Erase scene shows only the cosmic sky. */
+    public static boolean shouldHideWorldBlocks() {
+        return shouldHideWorldObjects();
+    }
+
     /** No custom chunk tint is active in the PvP base. */
     public static boolean isWorldBlockFadeActive() {
         return false;

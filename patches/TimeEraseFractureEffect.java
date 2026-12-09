@@ -363,22 +363,22 @@ public final class TimeEraseFractureEffect {
 
         double time = Math.max(0.0D, elapsedTicks + partialTick - 26.0D) / 20.0D;
         double x = (Math.sin(time * 47.0D) + 0.42D * Math.sin(time * 73.0D + 1.1D))
-                * 0.070D * envelope;
-        double y = Math.sin(time * 57.0D + 0.8D) * 0.042D * envelope;
-        double z = Math.sin(time * 41.0D + 2.0D) * 0.045D * envelope;
+                * 0.014D * envelope;
+        double y = Math.sin(time * 57.0D + 0.8D) * 0.008D * envelope;
+        double z = Math.sin(time * 41.0D + 2.0D) * 0.009D * envelope;
         return new Vec3(x, y, z);
     }
 
     public static float getCameraShakeYaw(float partialTick) {
         float envelope = getCameraShakeEnvelope(partialTick);
         double time = Math.max(0.0D, elapsedTicks + partialTick - 26.0D) / 20.0D;
-        return (float) (Math.sin(time * 49.0D + 0.3D) * 1.15D * envelope);
+        return (float) (Math.sin(time * 49.0D + 0.3D) * 0.23D * envelope);
     }
 
     public static float getCameraShakePitch(float partialTick) {
         float envelope = getCameraShakeEnvelope(partialTick);
         double time = Math.max(0.0D, elapsedTicks + partialTick - 26.0D) / 20.0D;
-        return (float) (Math.sin(time * 55.0D + 1.4D) * 0.78D * envelope);
+        return (float) (Math.sin(time * 55.0D + 1.4D) * 0.16D * envelope);
     }
 
     private static float getCameraShakeEnvelope(float partialTick) {

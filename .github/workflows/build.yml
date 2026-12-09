@@ -25,6 +25,20 @@ jobs:
           ref: 16ae85aa2338269192923418ad42930215a74f0c
           path: roundabout
 
+      - name: Download the original King Crimson barrage recording
+        working-directory: addon
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p patches/assets
+          curl --fail --location --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 45 \\
+            "https://api.onedrive.com/v1.0/shares/u!aHR0cHM6Ly8xZHJ2Lm1zL3YvYy9jNjBkMTUyMWU0ZDUwMDMyL0lRQ1BFZnZIS09NeFM3aXFYTS1EdW5PdEFSSklPUFJpVVl5ZHdXRHd1eFlQUGxz/root/content" \\
+            --output patches/assets/king_crimson_barrage.ogg
+          test "$(stat -c '%s' patches/assets/king_crimson_barrage.ogg)" = "48786"
+          test "$(sha256sum patches/assets/king_crimson_barrage.ogg | cut -d ' ' -f1)" = "cc863718fde8ee7c2ac6e3279fd17b28a4c3eaf83a519396ef7ff4867da88948"
+          test "$(head -c 4 patches/assets/king_crimson_barrage.ogg)" = "OggS"
+          echo "Original King Crimson barrage recording downloaded unchanged."
+
       - name: Apply King Crimson visual patch
         working-directory: roundabout
         run: |

@@ -152,6 +152,7 @@ addon_files = {
     "TimeEraseFutureLayer.java": root / "common/src/main/java/net/hydra/jojomod/client/models/layers/TimeEraseFutureLayer.java",
     "TimeEraseParticleEngineMixin.java": root / "common/src/main/java/net/hydra/jojomod/mixin/TimeEraseParticleEngineMixin.java",
     "TimeEraseTerrainChunks.java": root / "common/src/main/java/net/hydra/jojomod/client/TimeEraseTerrainChunks.java",
+    "TimeEraseCameraShakeMixin.java": root / "common/src/main/java/net/hydra/jojomod/mixin/TimeEraseCameraShakeMixin.java",
 }
 for filename, target in addon_files.items():
     source = Path(__file__).with_name(filename)
@@ -167,8 +168,9 @@ replace_once(
     "ZLivingEntityRenderer",""",
     """    "ZLevelRenderer",
     "TimeEraseParticleEngineMixin",
+    "TimeEraseCameraShakeMixin",
     "ZLivingEntityRenderer",""",
-    "register client-only particle filtering"
+    "register client-only camera shake and particle filtering"
 )
 
 # Generate two tiny white/alpha textures locally. The tint and alpha are supplied

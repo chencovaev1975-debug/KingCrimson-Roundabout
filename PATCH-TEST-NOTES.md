@@ -37,5 +37,5 @@
 - Every fish entity is hidden during the erased scene. Other mobs are hidden only when their vertical center is more than 2.5 blocks below the local world-surface height, so cave mobs disappear without hiding ordinary surface mobs.
 - The second sound begins 1.50 s after the 2.507755 s activation sound finishes (about 4.007755 s after activation). Its 9.473741 s duration gives a 13.481496 s total; the ability is set to 270 ticks (13.50 s), the nearest duration available at 20 TPS (about 18.5 ms later).
 - Camera shake is a weak vertical-only movement (0.010-block peak); no sideways motion or yaw/pitch rotation is applied.
-- Each terrain patch receives an independent 2.0–4.0 degree lean around one selected outer edge. The edge is the pivot, so it stays close to the sampled ground while the opposite edge lifts slightly; the existing spread, travel, fade, vegetation and sound timing are unchanged.
+- Each terrain patch receives an independent 2.0–4.0 degree lean around one selected outer bottom edge. The pivot runs along the underside of that edge, so it stays grounded while the opposite side lifts slightly; the existing spread, travel, fade, vegetation and sound timing are unchanged.
 - GitHub Actions verifies patch application, source compatibility and JAR packaging. In-game placement, overlap, vegetation and FPS still require a live Minecraft test.

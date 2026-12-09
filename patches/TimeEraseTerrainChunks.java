@@ -40,6 +40,7 @@ public final class TimeEraseTerrainChunks {
     private static final float DISSOLVE_END_TICK = 48.0F;    // fully gone after a short 0.25 s fade
 
     private static final int GROUND_DEPTH = 3;
+    private static final double TILT_PIVOT_Y = -GROUND_DEPTH + 1.0D;
     private static final int MAX_BLOCKS_PER_CHUNK = 600;
     private static final int VEGETATION_CAPTURE_HEIGHT = 40;
     private static final double MIN_FRAGMENT_SEPARATION = 6.6D;
@@ -343,10 +344,10 @@ public final class TimeEraseTerrainChunks {
                 // Rock the whole patch by only 2-4 degrees around one outer edge.
                 // Using the edge as the pivot creates a subtle weight-on-the-edge
                 // lean instead of rotating the slab evenly around its center.
-                poseStack.translate(chunk.tiltPivotX, 0.0D, chunk.tiltPivotZ);
+                poseStack.translate(chunk.tiltPivotX, TILT_PIVOT_Y, chunk.tiltPivotZ);
                 poseStack.mulPose((chunk.tiltAroundZ ? Axis.ZP : Axis.XP)
                         .rotationDegrees(chunk.tiltAngle));
-                poseStack.translate(-chunk.tiltPivotX, 0.0D, -chunk.tiltPivotZ);
+                poseStack.translate(-chunk.tiltPivotX, -TILT_PIVOT_Y, -chunk.tiltPivotZ);
 
                 for (ChunkBlock block : chunk.blocks) {
                     poseStack.pushPose();

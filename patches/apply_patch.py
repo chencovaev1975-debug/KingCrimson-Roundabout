@@ -133,7 +133,6 @@ fracture_class.write_text(fracture_source.read_text(encoding="utf-8"), encoding=
 
 # Install the screen slash and the two player/entity render layers.
 addon_files = {
-    "TimeEraseSlashRenderer.java": root / "common/src/main/java/net/hydra/jojomod/client/TimeEraseSlashRenderer.java",
     "TimeEraseFutureLayer.java": root / "common/src/main/java/net/hydra/jojomod/client/models/layers/TimeEraseFutureLayer.java",
     "TimeEraseParticleEngineMixin.java": root / "common/src/main/java/net/hydra/jojomod/mixin/TimeEraseParticleEngineMixin.java",
 }
@@ -304,19 +303,6 @@ if "roundabout$hideTimeEraseChests" not in renderer_source:
 """
     renderer.write_text(renderer_source[:close] + chest_redirect + renderer_source[close:], encoding="utf-8")
 
-# Apply a strictly vertical, temporary pose offset at renderLevel HEAD and undo it
-# at TAIL. No camera yaw/pitch/FOV or player position is modified.
-replace_once(
-    renderer,
-    """        ClientUtil.mirrorCycles = 0;
-
-        roundabout$renderAnubisMemory($$1);""",
-    """        ClientUtil.mirrorCycles = 0;
-        TimeEraseFractureEffect.applyCameraShake($$0, $$1);
-
-        roundabout$renderAnubisMemory($$1);""",
-    "apply vertical Time Erase camera shake"
-)
 # Move the lead hook to immediately AFTER the first opaque-world batch flush.
 # Its PoseStack still carries the active camera transform, but fragment meshes are
 # now drawn after terrain so the opaque terrain pass cannot paint over them.
@@ -348,22 +334,6 @@ replace_once(
         Player player = Minecraft.getInstance().player;""",
     "render Time Erase debris inside the native camera-relative LevelRenderer pass"
 )
-
-replace_once(
-    renderer,
-    """    public final int rdbt$getPackedLightCoords""",
-    """    @Inject(method = "renderLevel(Lcom/mojang/blaze3d/vertex/PoseStack;FJZLnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/GameRenderer;Lnet/minecraft/client/renderer/LightTexture;Lorg/joml/Matrix4f;)V",
-            at = @At(value = "TAIL"))
-    private void roundabout$restoreTimeEraseCameraShake(PoseStack poseStack, float partialTick, long finishTimeNano,
-                                                         boolean renderBlockOutline, Camera camera, GameRenderer gameRenderer,
-                                                         LightTexture lightTexture, Matrix4f projectionMatrix, CallbackInfo ci) {
-        TimeEraseFractureEffect.removeCameraShake(poseStack);
-    }
-
-    public final int rdbt$getPackedLightCoords""",
-    "restore camera shake after world rendering"
-)
-
 
 # Add the user's second, client-local Time Erase theme as a separate sound.
 # The activation event itself remains untouched.
@@ -479,38 +449,12 @@ update_source_once(
     "move the rendered body slightly behind its future hologram"
 )
 
-# Draw the neon slash after the native hotbar GUI. This is the 1.20.1 Gui render
-# hook used by both project loaders; it keeps the effect in true screen-space.
-hud_mixin = root / "common/src/main/java/net/hydra/jojomod/mixin/HudRendering.java"
-update_source_once(
-    hud_mixin,
-    "import net.hydra.jojomod.client.ClientUtil;",
-    """import net.hydra.jojomod.client.ClientUtil;
-import net.hydra.jojomod.client.TimeEraseSlashRenderer;""",
-    "import the screen-space Time Erase slash renderer"
-)
-hud_source = hud_mixin.read_text(encoding="utf-8")
-if "roundabout$renderTimeEraseSlash" not in hud_source:
-    close = hud_source.rfind("}")
-    if close < 0:
-        raise SystemExit("HUD slash injection: class closing brace not found")
-    hud_inject = """
-    @Inject(method = "render", at = @At("TAIL"), require = 1)
-    private void roundabout$renderTimeEraseSlash(GuiGraphics graphics, float partialTick, CallbackInfo ci) {
-        if (this.minecraft.player != null) {
-            TimeEraseSlashRenderer.render(graphics, partialTick, this.screenWidth, this.screenHeight);
-        }
-    }
-
-"""
-    hud_mixin.write_text(hud_source[:close] + hud_inject + hud_source[close:], encoding="utf-8")
-
 powers = root / "common/src/main/java/net/hydra/jojomod/stand/powers/PowersKingCrimson.java"
 update_source_once(
     powers,
     "return ClientNetworking.getAppropriateConfig().kingCrimsonSettings.timeEraseDuration;",
-    "return 28 * 20;",
-    "set Time Erase to exactly 28 seconds"
+    "return 474;",
+    "set Time Erase to 474 ticks (23.7 seconds) to match the supplied recordings"
 )
 
 update_source_once(
@@ -578,10 +522,10 @@ update_source_once(
     mod_sounds,
     "    public static SoundEvent TIME_ERASE_END_EVENT = SoundEvent.createVariableRangeEvent(TIME_ERASE_END_ID);",
     """    public static SoundEvent TIME_ERASE_END_EVENT = SoundEvent.createVariableRangeEvent(TIME_ERASE_END_ID);
-    public static final String DIAVOLO_THEME = "diavolo_theme";
-    public static final ResourceLocation DIAVOLO_THEME_ID = new ResourceLocation(Roundabout.MOD_ID+":"+DIAVOLO_THEME);
-    public static SoundEvent DIAVOLO_THEME_EVENT = SoundEvent.createVariableRangeEvent(DIAVOLO_THEME_ID);""",
-    "register Diavolo theme event"
+    public static final String TIME_ERASE_PVP_MAIN = "time_erase_pvp_main";
+    public static final ResourceLocation TIME_ERASE_PVP_MAIN_ID = new ResourceLocation(Roundabout.MOD_ID+":"+TIME_ERASE_PVP_MAIN);
+    public static SoundEvent TIME_ERASE_PVP_MAIN_EVENT = SoundEvent.createVariableRangeEvent(TIME_ERASE_PVP_MAIN_ID);""",
+    "register second PvP Time Erase sound event"
 )
 
 fabric_sounds = root / "fabric/src/main/java/net/hydra/jojomod/registry/FabricSounds.java"
@@ -589,37 +533,39 @@ update_source_once(
     fabric_sounds,
     "        addSound(ModSounds.TIME_ERASE_END_ID, ModSounds.TIME_ERASE_END_EVENT);",
     """        addSound(ModSounds.TIME_ERASE_END_ID, ModSounds.TIME_ERASE_END_EVENT);
-        addSound(ModSounds.DIAVOLO_THEME_ID, ModSounds.DIAVOLO_THEME_EVENT);""",
-    "register Diavolo theme on Fabric"
+        addSound(ModSounds.TIME_ERASE_PVP_MAIN_ID, ModSounds.TIME_ERASE_PVP_MAIN_EVENT);""",
+    "register second PvP Time Erase sound on Fabric"
 )
 
 sounds_json = root / "common/src/main/resources/assets/roundabout/sounds.json"
 update_source_once(
     sounds_json,
     """  "time_erase_end": {""",
-    """  "diavolo_theme": {
+    """  "time_erase_pvp_main": {
     "sounds": [
-      "roundabout:diavolo_theme"
+      "roundabout:time_erase_pvp_main"
     ]
   },
   "time_erase_end": {""",
-    "add Diavolo theme sound definition"
+    "add second PvP Time Erase sound definition"
 )
 
-# Install the user's separately uploaded Diavolo theme. Do not alter the
-# native Time Erase activation sound here.
+# Install the two user-supplied PvP Time Erase tracks.
 assets_dir = Path(__file__).with_name("assets")
-audio_candidates = sorted(assets_dir.glob("*.ogg"))
-if len(audio_candidates) != 1:
-    raise SystemExit("Expected exactly one .ogg file in patches/assets/; found: "
-                     + ", ".join(path.name for path in audio_candidates))
-audio_asset = audio_candidates[0]
-audio_bytes = audio_asset.read_bytes()
-if not audio_bytes.startswith(b"OggS"):
-    raise SystemExit("Diavolo theme asset is not a valid Ogg container")
-audio_target = root / "common/src/main/resources/assets/roundabout/sounds/diavolo_theme.ogg"
-audio_target.parent.mkdir(parents=True, exist_ok=True)
-audio_target.write_bytes(audio_bytes)
-print(f"Installed Diavolo theme audio asset from {audio_asset.name}.")
-print("Applied the 30-block exposed-scene snapshot and the ground-launched giant stone burst.")
+audio_targets = [
+    (assets_dir / "time_erase_activation.ogg",
+     root / "common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg"),
+    (assets_dir / "time_erase_pvp_main.ogg",
+     root / "common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg"),
+]
+for audio_source, audio_target in audio_targets:
+    if not audio_source.is_file():
+        raise SystemExit(f"Missing user-supplied audio file: {audio_source.name}")
+    audio_bytes = audio_source.read_bytes()
+    if not audio_bytes.startswith(b"OggS"):
+        raise SystemExit(f"{audio_source.name} is not a valid Ogg container")
+    audio_target.parent.mkdir(parents=True, exist_ok=True)
+    audio_target.write_bytes(audio_bytes)
+    print(f"Installed PvP Time Erase audio: {audio_source.name} -> {audio_target.name}")
 
+print("Applied the PvP cosmic-only base and the 23.7-second two-track audio sequence.")

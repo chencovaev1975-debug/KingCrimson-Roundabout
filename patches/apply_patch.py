@@ -713,39 +713,48 @@ update_source_once(
     powers,
     """    @Override
     public SoundEvent getImpaleSound() {""",
-    """    // Start the complete Diavolo recording during the charge, so its ~1.8 s
-    // opening leads into the first barrage punches. Do not replay a second cry
-    // when the active punching phase begins.
+    """    // Use Roundabout's native charge-sound routing so the recording starts
+    // on the original barrage-charge input, with no animation or timing changes.
     @Override
-    public boolean setPowerBarrageCharge() {
-        boolean wasCharging = this.isBarrageCharging();
-        this.attackTimeDuring = 0;
-        this.setActivePower(PowerIndex.BARRAGE_CHARGE);
-        if (!wasCharging && !this.self.level().isClientSide()) {
-            this.self.level().playSound(null, this.self.blockPosition(),
-                    ModSounds.KING_CRIMSON_BARRAGE_EVENT, SoundSource.PLAYERS, 1.0F, 1.0F);
-        }
-        if (getPlayerPos2() != PlayerPosIndex.BARRAGE_CHARGE) {
-            setPlayerPos2(PlayerPosIndex.BARRAGE_CHARGE);
-        }
-        return true;
+    public SoundEvent getBarrageChargeSound() {
+        return ModSounds.KING_CRIMSON_BARRAGE_EVENT;
     }
 
+    // The full Diavolo recording already covers the combo; suppress the inherited
+    // The World barrage cry when the active punching phase begins.
     @Override
-    public void setPowerBarrage() {
-        this.attackTimeDuring = 0;
-        this.setActivePower(PowerIndex.BARRAGE);
-        this.setAttackTimeMax(this.getBarrageRecoilTime());
-        this.setActivePowerPhase(this.getActivePowerPhaseMax());
-        // The complete barrage recording is already playing from the charge phase.
-        if (getPlayerPos2() != PlayerPosIndex.BARRAGE) {
-            setPlayerPos2(PlayerPosIndex.BARRAGE);
-        }
+    public byte chooseBarrageSound() {
+        return SoundIndex.NO_SOUND;
     }
 
     @Override
     public SoundEvent getImpaleSound() {""",
-    "play the full King Crimson barrage recording from charge and suppress the inherited The World cry"
+    "route the recording through the native charge sound and suppress the inherited The World cry"
+)
+
+# Keep the entire supplied OGG at its original 1x playback speed rather than
+# letting Roundabout's default charge-duration pitch scaling alter the voice.
+update_source_once(
+    powers,
+    """    @Override
+    public float getSoundPitchFromByte(byte soundChoice){
+        if (soundChoice == SUMMON_ARMS) {
+            return 1.6F;
+        } else {
+            return super.getSoundPitchFromByte(soundChoice);
+        }
+    }""",
+    """    @Override
+    public float getSoundPitchFromByte(byte soundChoice){
+        if (soundChoice == SUMMON_ARMS) {
+            return 1.6F;
+        } else if (soundChoice == SoundIndex.BARRAGE_CHARGE_SOUND) {
+            return 1.0F;
+        } else {
+            return super.getSoundPitchFromByte(soundChoice);
+        }
+    }""",
+    "keep King Crimson barrage OGG at normal playback speed"
 )
 
 mod_sounds = root / "common/src/main/java/net/hydra/jojomod/sound/ModSounds.java"

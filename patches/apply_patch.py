@@ -692,6 +692,8 @@ audio_targets = [
      root / "common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg"),
     (assets_dir / "time_erase_pvp_main.ogg",
      root / "common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg"),
+    (assets_dir / "king_crimson_barrage.ogg",
+     root / "common/src/main/resources/assets/roundabout/sounds/king_crimson_barrage.ogg"),
 ]
 for audio_source, audio_target in audio_targets:
     if not audio_source.is_file():
@@ -702,5 +704,77 @@ for audio_source, audio_target in audio_targets:
     audio_target.parent.mkdir(parents=True, exist_ok=True)
     audio_target.write_bytes(audio_bytes)
     print(f"Installed PvP Time Erase audio: {audio_source.name} -> {audio_target.name}")
+
+
+# Install a dedicated King Crimson barrage recording. The full recording starts
+# on the initial charge input; it is intentionally not trimmed or time-stretched.
+powers = root / "common/src/main/java/net/hydra/jojomod/stand/powers/PowersKingCrimson.java"
+update_source_once(
+    powers,
+    """    @Override
+    public SoundEvent getImpaleSound() {""",
+    """    // Start the complete Diavolo recording during the charge, so its ~1.8 s
+    // opening leads into the first barrage punches. Do not replay a second cry
+    // when the active punching phase begins.
+    @Override
+    public boolean setPowerBarrageCharge() {
+        this.attackTimeDuring = 0;
+        this.setActivePower(PowerIndex.BARRAGE_CHARGE);
+        if (!this.self.level().isClientSide()) {
+            this.self.level().playSound(null, this.self.blockPosition(),
+                    ModSounds.KING_CRIMSON_BARRAGE_EVENT, SoundSource.PLAYERS, 1.0F, 1.0F);
+        }
+        if (getPlayerPos2() != PlayerPosIndex.BARRAGE_CHARGE) {
+            setPlayerPos2(PlayerPosIndex.BARRAGE_CHARGE);
+        }
+        return true;
+    }
+
+    @Override
+    public void setPowerBarrage() {
+        this.attackTimeDuring = 0;
+        this.setActivePower(PowerIndex.BARRAGE);
+        this.setAttackTimeMax(this.getBarrageRecoilTime());
+        this.setActivePowerPhase(this.getActivePowerPhaseMax());
+        // The complete barrage recording is already playing from the charge phase.
+        if (getPlayerPos2() != PlayerPosIndex.BARRAGE) {
+            setPlayerPos2(PlayerPosIndex.BARRAGE);
+        }
+    }
+
+    @Override
+    public SoundEvent getImpaleSound() {""",
+    "play the full King Crimson barrage recording from charge and suppress the inherited The World cry"
+)
+
+mod_sounds = root / "common/src/main/java/net/hydra/jojomod/sound/ModSounds.java"
+update_source_once(
+    mod_sounds,
+    "    public static SoundEvent KING_CRIMSON_BARRAGE_HIT_EVENT = SoundEvent.createVariableRangeEvent(KING_CRIMSON_BARRAGE_HIT_ID);",
+    """    public static SoundEvent KING_CRIMSON_BARRAGE_HIT_EVENT = SoundEvent.createVariableRangeEvent(KING_CRIMSON_BARRAGE_HIT_ID);
+    public static final String KING_CRIMSON_BARRAGE = "king_crimson_barrage";
+    public static final ResourceLocation KING_CRIMSON_BARRAGE_ID = new ResourceLocation(Roundabout.MOD_ID+":"+KING_CRIMSON_BARRAGE);
+    public static SoundEvent KING_CRIMSON_BARRAGE_EVENT = SoundEvent.createVariableRangeEvent(KING_CRIMSON_BARRAGE_ID);""",
+    "register dedicated King Crimson barrage audio event"
+)
+
+fabric_sounds = root / "fabric/src/main/java/net/hydra/jojomod/registry/FabricSounds.java"
+fabric_source = fabric_sounds.read_text(encoding="utf-8")
+if "KING_CRIMSON_BARRAGE_ID" not in fabric_source:
+    fabric_lines = fabric_source.splitlines()
+    candidates = [i for i, line in enumerate(fabric_lines)
+                  if "addSound(" in line and "KING_CRIMSON_" in line]
+    if not candidates:
+        raise SystemExit("King Crimson barrage audio: no existing King Crimson Fabric sound registration found")
+    fabric_lines.insert(candidates[-1] + 1,
+        "        addSound(ModSounds.KING_CRIMSON_BARRAGE_ID, ModSounds.KING_CRIMSON_BARRAGE_EVENT);")
+    fabric_sounds.write_text("\n".join(fabric_lines) + "\n", encoding="utf-8")
+
+# Add the event definition to sounds.json without changing any existing event.
+import json
+sounds_json = root / "common/src/main/resources/assets/roundabout/sounds.json"
+sound_data = json.loads(sounds_json.read_text(encoding="utf-8"))
+sound_data["king_crimson_barrage"] = {"sounds": ["roundabout:king_crimson_barrage"]}
+sounds_json.write_text(json.dumps(sound_data, indent=2) + "\n", encoding="utf-8")
 
 print("Applied the PvP cosmic-only base and the 23.7-second two-track audio sequence.")

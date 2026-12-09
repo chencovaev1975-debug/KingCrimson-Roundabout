@@ -25,7 +25,7 @@ import java.util.Random;
 import java.util.Set;
 
 /**
- * Builds and animates exactly nine client-side pieces of the existing terrain.
+ * Builds and animates twelve client-side pieces of the existing terrain.
  *
  * Only blocks belonging to each captured terrain patch are rendered while the
  * normal world is hidden. No world block, entity, collision shape or server
@@ -34,9 +34,9 @@ import java.util.Set;
 public final class TimeEraseTerrainChunks {
     private static final float SHOW_START_TICK = 25.0F;       // 1.25 s
     private static final float DEPARTURE_START_TICK = 28.0F; // 1.40 s
-    private static final float DEPARTURE_END_TICK = 72.0F;   // 3.60 s
-    private static final float DISSOLVE_START_TICK = 58.0F;  // 2.90 s
-    private static final float DISSOLVE_END_TICK = 76.0F;    // 3.80 s
+    private static final float DEPARTURE_END_TICK = 52.0F;   // 2.60 s
+    private static final float DISSOLVE_START_TICK = 39.0F;  // 1.95 s
+    private static final float DISSOLVE_END_TICK = 52.0F;    // 2.60 s
 
     private static final int GROUND_DEPTH = 3;
     private static final int MAX_BLOCKS_PER_CHUNK = 600;
@@ -58,7 +58,10 @@ public final class TimeEraseTerrainChunks {
             {-13.0F, -10.0F},
             {-12.0F, -1.4F},
             {-6.0F, 6.5F},
-            {11.0F, 6.0F}
+            {11.0F, 6.0F},
+            {17.0F, -2.0F},
+            {-17.0F, 7.5F},
+            {3.5F, 13.0F}
     };
 
     private static final List<TerrainChunk> CHUNKS = new ArrayList<>(OFFSETS.length);
@@ -198,7 +201,7 @@ public final class TimeEraseTerrainChunks {
         float yawTurn = (random.nextFloat() - 0.5F) * 8.0F;
         float pitchTurn = (random.nextFloat() - 0.5F) * 2.2F;
         float rollTurn = (random.nextFloat() - 0.5F) * 2.2F;
-        float travel = 7.0F + random.nextFloat() * 3.0F;
+        float travel = 12.0F + random.nextFloat() * 4.0F;
         float verticalDrift = (random.nextFloat() - 0.5F) * 0.34F;
         float startYaw = (random.nextFloat() - 0.5F) * 12.0F;
 

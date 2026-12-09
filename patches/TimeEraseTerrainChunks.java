@@ -281,7 +281,8 @@ public final class TimeEraseTerrainChunks {
 
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource buffer,
                               Camera camera, float currentTick) {
-        if (CHUNKS.isEmpty() || currentTick < SHOW_START_TICK) return;
+        if (CHUNKS.isEmpty() || currentTick < SHOW_START_TICK
+                || currentTick >= DISSOLVE_END_TICK) return;
 
         Minecraft minecraft = Minecraft.getInstance();
         BlockRenderDispatcher dispatcher = minecraft.getBlockRenderer();

@@ -54,6 +54,13 @@ public final class TimeEraseAuraRenderer {
 
         Vec3 playerPosition = player.getPosition(partialTick);
         Vec3 cameraPosition = camera.getPosition();
+        double cameraX = cameraPosition.x - playerPosition.x;
+        double cameraZ = cameraPosition.z - playerPosition.z;
+        double cameraLength = Math.sqrt(cameraX * cameraX + cameraZ * cameraZ);
+        if (cameraLength < 0.001D) return;
+        cameraX /= cameraLength;
+        cameraZ /= cameraLength;
+
         float age = player.tickCount + partialTick;
         float phase = age * 0.13F;
         float pulse = 0.985F + 0.015F * (float) Math.sin(age * 0.11F);
@@ -71,15 +78,18 @@ public final class TimeEraseAuraRenderer {
 
             // Outer soft haze hugs the outline instead of making a far-away ring.
             drawFlameMantle(flame, pose, phase - 0.42F, pulse,
-                    1.15F, 0.34F, 226, 0, 64, 255, 40, 128);
+                    1.15F, 0.34F, cameraX, cameraZ,
+                    226, 0, 64, 255, 40, 128);
 
             // Dense central body produces the bright pink-red fire seen in the reference.
             drawFlameMantle(flame, pose, phase, pulse,
-                    1.00F, 0.57F, 255, 18, 82, 255, 84, 166);
+                    1.00F, 0.57F, cameraX, cameraZ,
+                    255, 18, 82, 255, 84, 166);
 
             // Small inner glow makes the fire feel luminous without covering the model.
             drawFlameMantle(flame, pose, phase + 0.63F, pulse,
-                    0.88F, 0.14F, 255, 42, 116, 255, 118, 190);
+                    0.88F, 0.14F, cameraX, cameraZ,
+                    255, 42, 116, 255, 118, 190);
         } finally {
             poseStack.popPose();
         }
@@ -87,7 +97,7 @@ public final class TimeEraseAuraRenderer {
 
     private static void drawFlameMantle(VertexConsumer consumer, PoseStack.Pose pose,
                                         float phase, float pulse, float radiusScale,
-                                        float layerAlpha,
+                                        float layerAlpha, double cameraX, double cameraZ,
                                         int baseR, int baseG, int baseB,
                                         int tipR, int tipG, int tipB) {
         float[][] points = new float[4][11];
@@ -95,6 +105,10 @@ public final class TimeEraseAuraRenderer {
         for (int segment = 0; segment < ANGULAR_SEGMENTS; segment++) {
             float theta0 = (float) (Math.PI * 2.0D * segment / ANGULAR_SEGMENTS);
             float theta1 = (float) (Math.PI * 2.0D * (segment + 1) / ANGULAR_SEGMENTS);
+            float midAngle = (theta0 + theta1) * 0.5F;
+            double towardCamera = Math.cos(midAngle) * cameraX + Math.sin(midAngle) * cameraZ;
+            // Keep only the far side: flames stay behind the player instead of washing over them.
+            if (towardCamera > 0.12D) continue;
 
             for (int band = 0; band < HEIGHT_STEPS.length - 1; band++) {
                 float lower = HEIGHT_STEPS[band];

@@ -150,6 +150,7 @@ fracture_class.write_text(fracture_source.read_text(encoding="utf-8"), encoding=
 # Install the screen slash and the two player/entity render layers.
 addon_files = {
     "TimeEraseFutureLayer.java": root / "common/src/main/java/net/hydra/jojomod/client/models/layers/TimeEraseFutureLayer.java",
+    "TimeEraseAuraRenderer.java": root / "common/src/main/java/net/hydra/jojomod/client/TimeEraseAuraRenderer.java",
     "TimeEraseParticleEngineMixin.java": root / "common/src/main/java/net/hydra/jojomod/mixin/TimeEraseParticleEngineMixin.java",
     "TimeEraseTerrainChunks.java": root / "common/src/main/java/net/hydra/jojomod/client/TimeEraseTerrainChunks.java",
     "TimeEraseCameraShakeMixin.java": root / "common/src/main/java/net/hydra/jojomod/mixin/TimeEraseCameraShakeMixin.java",
@@ -255,7 +256,9 @@ if "import net.hydra.jojomod.client.TimeEraseFractureEffect;" not in renderer.re
     marker = "import net.hydra.jojomod.client.ClientUtil;"
     if source.count(marker) != 1:
         raise SystemExit("import TimeEraseFractureEffect: expected one ClientUtil import")
-    renderer.write_text(source.replace(marker, marker + "\nimport net.hydra.jojomod.client.TimeEraseFractureEffect;", 1), encoding="utf-8")
+    renderer.write_text(source.replace(marker, marker
+        + "\nimport net.hydra.jojomod.client.TimeEraseFractureEffect;"
+        + "\nimport net.hydra.jojomod.client.TimeEraseAuraRenderer;", 1), encoding="utf-8")
 # Suppress Roundabout's legacy whole-block fragments during Time Erase.
 # These render complete block models and can leave beds/chests floating in the void.
 replace_once(
@@ -349,7 +352,8 @@ replace_once(
                                         Matrix4f matrix, CallbackInfo ci) {
 
         // Keep the live camera-relative PoseStack after the opaque world batch flush.
-        TimeEraseFractureEffect.render($$0, this.renderBuffers.bufferSource(), $$4, partialTick);
+        TimeEraseFractureEffect.render($0, this.renderBuffers.bufferSource(), $4, partialTick);
+        TimeEraseAuraRenderer.render($0, this.renderBuffers.bufferSource(), $4, partialTick);
 
         Player player = Minecraft.getInstance().player;""",
     "render Time Erase debris inside the native camera-relative LevelRenderer pass"

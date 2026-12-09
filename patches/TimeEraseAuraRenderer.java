@@ -149,10 +149,10 @@ public final class TimeEraseAuraRenderer {
         float verticalBulge = (float) Math.sin(Math.PI * h);
         float radialBillow = (float) Math.sin(angle * 3.4F + phase * 0.58F + h * 1.2F);
         float flameFlow = (float) Math.sin(angle * 5.7F + phase * 0.92F - h * 2.0F);
-        float radius = 0.445F
-                + verticalBulge * 0.042F
-                + radialBillow * 0.020F
-                + flameFlow * 0.010F;
+        float radius = 0.365F
+                + verticalBulge * 0.035F
+                + radialBillow * 0.016F
+                + flameFlow * 0.008F;
 
         float radiusX = radius * radiusScale * pulse;
         float radiusZ = radius * 0.86F * radiusScale * pulse;

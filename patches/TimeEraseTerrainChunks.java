@@ -75,10 +75,11 @@ public final class TimeEraseTerrainChunks {
         double rightX = Math.cos(yaw);
         double rightZ = Math.sin(yaw);
 
-        long worldSeed = level.getSeed();
+        // ClientLevel has no world-seed accessor in 1.20.1; use a stable local seed.
         long playerSeed = (((long) Math.floor(player.getX())) * 0x9E3779B97F4A7C15L)
                 ^ (((long) Math.floor(player.getZ())) * 0xC2B2AE3D27D4EB4FL)
-                ^ worldSeed;
+                ^ player.getUUID().getMostSignificantBits()
+                ^ player.getUUID().getLeastSignificantBits();
 
         for (int i = 0; i < OFFSETS.length; i++) {
             float forward = OFFSETS[i][0];

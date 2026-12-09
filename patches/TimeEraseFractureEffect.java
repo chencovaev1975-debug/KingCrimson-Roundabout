@@ -391,6 +391,10 @@ public final class TimeEraseFractureEffect {
         return t * t * (3.0F - 2.0F * t);
     }
 
+    public static boolean isTimeEraseAuraActive() {
+        return effectActive;
+    }
+
     public static boolean shouldHideWorldObjects() {
         return effectActive && isWorldFadeComplete();
     }

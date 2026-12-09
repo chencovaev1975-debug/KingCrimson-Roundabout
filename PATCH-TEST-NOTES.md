@@ -38,3 +38,10 @@
 - The second sound begins 1.50 s after the 2.507755 s activation sound finishes (about 4.007755 s after activation). Its 9.473741 s duration gives a 13.481496 s total; the ability is set to 270 ticks (13.50 s), the nearest duration available at 20 TPS (about 18.5 ms later).
 - Camera shake is a weak vertical-only movement (0.010-block peak); no sideways motion or yaw/pitch rotation is applied.
 - GitHub Actions verifies patch application, source compatibility and JAR packaging. In-game placement, overlap, vegetation and FPS still require a live Minecraft test.
+
+## King Crimson aura
+
+- Time Erase draws a continuous three-layer magenta-red flame shell around the local player.
+- The aura is a connected translucent mesh with broad flickering flame tongues and a jagged outer contour; it is not built from thin rods, beam lines or detached particles.
+- The aura is client-side and rendered in the same camera-relative world pass as the existing Time Erase scene.
+- The aura's appearance and in-game visibility still require a live Minecraft visual check.

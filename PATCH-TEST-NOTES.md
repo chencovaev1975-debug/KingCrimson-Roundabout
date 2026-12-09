@@ -29,11 +29,11 @@
 
 - The active render path uses up to 18 client-side terrain snapshots; the older fragment cascade above remains inactive.
 - Six inner positions sit about 9 blocks from the player and twelve outer positions about 16.5 blocks away. Candidate ground anchors are rejected when they would put two fragment centres closer than 6.6 blocks, leaving visible gaps between terrain patches.
-- Each fragment has its own vertical offset (0.05–1.85 blocks) so the pieces form an uneven, layered silhouette.
+- Fragments remain at their sampled terrain height: artificial vertical offsets, lift, bobbing, pitch and roll are removed so they do not tear upward out of the ground.
 - Flowers, grass, ferns, mushrooms, crops, saplings, leaves and logs are captured inside each fragment's own ground footprint. Tree canopies are no longer expanded seven blocks beyond the fragment, preventing them from overlapping neighboring chunks.
 - Fragments become visible at 1.15 s (0.10 s later); their initial lift is synchronized with that appearance.
-- Chunks begin departing at 1.40 s and complete their faster 2.8–4.2 block movement by 3.00 s.
-- A single shared alpha fade begins at 2.70 s and finishes at 3.50 s (0.20 s earlier); entire fragments and their attached plants disappear together rather than crumbling into individual blocks.
+- Chunks start moving horizontally away from the player on the same frame they appear at 1.15 s; they travel 2.8–4.2 blocks over the following second, completing movement at 2.15 s.
+- After that one-second movement, a shared alpha fade starts at 2.15 s and finishes at 2.40 s; entire fragments and their attached plants disappear together rather than crumbling into individual blocks.
 - Every fish entity is hidden during the erased scene. Other mobs are hidden only when their vertical center is more than 2.5 blocks below the local world-surface height, so cave mobs disappear without hiding ordinary surface mobs.
 - The second sound begins 1.50 s after the 2.507755 s activation sound finishes (about 4.007755 s after activation). Its 9.473741 s duration gives a 13.481496 s total; the ability is set to 270 ticks (13.50 s), the nearest duration available at 20 TPS (about 18.5 ms later).
 - Camera shake is a weak vertical-only movement (0.010-block peak); no sideways motion or yaw/pitch rotation is applied.

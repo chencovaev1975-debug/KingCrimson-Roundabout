@@ -185,7 +185,10 @@ public final class TimeEraseFractureEffect {
         if (abilityActive && !previousAbilityActive) {
             begin(player, level);
         } else if (effectActive) {
-            if (!ClientUtil.renderTimeErase()) {
+            if (!abilityActive || !ClientUtil.renderTimeErase()) {
+                // A manual V release ends the local scene immediately, even while
+                // the base skybox is still running its short visual fade-out.
+                stopMainTimeEraseSound();
                 restoreWorldAudio();
                 effectActive = false;
                 BLOCKS.clear();
@@ -249,12 +252,18 @@ public final class TimeEraseFractureEffect {
         muteWorldAudio();
         // Keep the activation track on MASTER so muting the PLAYERS category cannot cut it off.
         Minecraft.getInstance().getSoundManager().play(
-                SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_FULL_EVENT, 1.0F));
+                SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_FULL_EVENT, 0.65F));
 
         // No block capture: the terrain fades out briefly at 1.50 seconds and is then hidden.
     }
 
+    private static void stopMainTimeEraseSound() {
+        Minecraft.getInstance().getSoundManager().stop(
+                ModSounds.TIME_ERASE_PVP_MAIN_ID, SoundSource.MASTER);
+    }
+
     public static void reset() {
+        stopMainTimeEraseSound();
         restoreWorldAudio();
         BLOCKS.clear();
         GROUND_ANCHORS.clear();
@@ -358,7 +367,8 @@ public final class TimeEraseFractureEffect {
         ResourceLocation id = sound.getLocation();
 
         if (id.equals(ModSounds.TIME_ERASE_FULL_ID)
-                || id.equals(ModSounds.TIME_ERASE_PVP_MAIN_ID)) {
+                || id.equals(ModSounds.TIME_ERASE_PVP_MAIN_ID)
+                || id.equals(ModSounds.TIME_ERASE_END_ID)) {
             return true;
         }
 
@@ -401,8 +411,6 @@ public final class TimeEraseFractureEffect {
                 && sound.getSource() != SoundSource.MASTER) {
             return null;
         }
-        // The old Roundabout end sting is intentionally removed from this cut.
-        if (sound.getLocation().equals(ModSounds.TIME_ERASE_END_ID)) return null;
         if (!worldAudioMuted && !ClientUtil.isUsingTimeErase) return sound;
         if (!isAllowedTimeEraseSound(sound)) return null;
         if (sound.getSource() == SoundSource.MASTER) return sound;

@@ -33,7 +33,7 @@ jobs:
           mkdir -p patches/assets
           curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
             --connect-timeout 15 --max-time 60 \
-            'https://sdmntprdenmarkeast.oaiusercontent.com/files/00000000-db34-8210-ab5c-d27f35053fce/raw?se=2026-12-09T17%3A35%3A34Z&sp=r&sv=2026-06-06&sr=b&scid=7231e3f0-e667-5622-bc63-b0eb5dd53015&skoid=d294dba5-36f7-432b-aab8-935656489847&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-09T06%3A14%3A14Z&ske=2026-12-10T06%3A14%3A14Z&sks=b&skv=2026-06-06&sig=pT0bRUo8FInooZJXWqIslB3L5dkFN2p/a1ZG2NpZO0g%3D' \
+            'https://sdmntprdenmarkeast.oaiusercontent.com/files/00000000-22e4-8210-a27f-b710533a5874/raw?se=2026-12-09T17%3A39%3A23Z&sp=r&sv=2026-06-06&sr=b&scid=ea993005-b379-54d5-b75b-fcd8dc2275d3&skoid=d294dba5-36f7-432b-aab8-935656489847&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-09T11%3A52%3A28Z&ske=2026-12-10T11%3A52%3A28Z&sks=b&skv=2026-06-06&sig=hn3jtjRgwKCUVTLMNt7H3AfQQtXx%2BJB/hxY1UrYU8yA%3D' \
             --output patches/assets/king_crimson_barrage.ogg
           test "$(stat -c '%s' patches/assets/king_crimson_barrage.ogg)" = "48786"
           test "$(sha256sum patches/assets/king_crimson_barrage.ogg | cut -d ' ' -f1)" = "cc863718fde8ee7c2ac6e3279fd17b28a4c3eaf83a519396ef7ff4867da88948"

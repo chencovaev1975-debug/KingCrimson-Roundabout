@@ -476,8 +476,8 @@ powers = root / "common/src/main/java/net/hydra/jojomod/stand/powers/PowersKingC
 update_source_once(
     powers,
     "return ClientNetworking.getAppropriateConfig().kingCrimsonSettings.timeEraseDuration;",
-    "return 244;",
-    "set Time Erase to 244 ticks (12.2 seconds) so the second recording finishes"
+    "return 245;",
+    "set Time Erase to 245 ticks (12.25 seconds) for one tick of audio timing margin"
 )
 
 update_source_once(

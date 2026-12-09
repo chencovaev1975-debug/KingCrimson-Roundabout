@@ -148,6 +148,7 @@ public final class TimeEraseFractureEffect {
     private static final Map<Long, RockMesh> ROCK_MESH_CACHE = new HashMap<>(128);
     private static final Map<Integer, PredictionSmoother> FUTURE_PREDICTIONS = new HashMap<>(64);
     private static final Map<Integer, Long> FUTURE_PARTICLE_TIMES = new HashMap<>(64);
+    private static final Map<Integer, PredictionSmoother> MOB_RENDER_POSITIONS = new HashMap<>(64);
     private static final long FUTURE_PARTICLE_INTERVAL_NANOS = 240_000_000L;
 
     private static boolean previousAbilityActive;
@@ -208,6 +209,7 @@ public final class TimeEraseFractureEffect {
                 groundCrackBuildIndex = 0;
                 FUTURE_PREDICTIONS.clear();
                 FUTURE_PARTICLE_TIMES.clear();
+        MOB_RENDER_POSITIONS.clear();
             } else {
                 elapsedTicks++;
                 if (elapsedTicks >= WORLD_FADE_START_TICK && worldFadeStartNanos == 0L) {
@@ -261,7 +263,7 @@ public final class TimeEraseFractureEffect {
         Minecraft.getInstance().getSoundManager().play(
                 SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_FULL_EVENT, 0.65F));
 
-        // Twelve client-side terrain snapshots travel with their original height and tree foliage.
+        // Eighteen client-side terrain snapshots travel with their original height and tree foliage.
     }
 
     private static void stopMainTimeEraseSound() {
@@ -351,6 +353,46 @@ public final class TimeEraseFractureEffect {
     }
 
     /** Hide world clutter only after the 1.50 s terrain fade has finished. */
+    /** Smooth, short camera shake that begins exactly with the terrain departure at 1.30 s. */
+    public static Vec3 getCameraShakeOffset(float partialTick) {
+        float envelope = getCameraShakeEnvelope(partialTick);
+        if (envelope <= 0.0F) return Vec3.ZERO;
+
+        double time = Math.max(0.0D, elapsedTicks + partialTick - 26.0D) / 20.0D;
+        double x = (Math.sin(time * 47.0D) + 0.42D * Math.sin(time * 73.0D + 1.1D))
+                * 0.070D * envelope;
+        double y = Math.sin(time * 57.0D + 0.8D) * 0.042D * envelope;
+        double z = Math.sin(time * 41.0D + 2.0D) * 0.045D * envelope;
+        return new Vec3(x, y, z);
+    }
+
+    public static float getCameraShakeYaw(float partialTick) {
+        float envelope = getCameraShakeEnvelope(partialTick);
+        double time = Math.max(0.0D, elapsedTicks + partialTick - 26.0D) / 20.0D;
+        return (float) (Math.sin(time * 49.0D + 0.3D) * 1.15D * envelope);
+    }
+
+    public static float getCameraShakePitch(float partialTick) {
+        float envelope = getCameraShakeEnvelope(partialTick);
+        double time = Math.max(0.0D, elapsedTicks + partialTick - 26.0D) / 20.0D;
+        return (float) (Math.sin(time * 55.0D + 1.4D) * 0.78D * envelope);
+    }
+
+    private static float getCameraShakeEnvelope(float partialTick) {
+        if (!effectActive) return 0.0F;
+        float age = elapsedTicks + partialTick - 26.0F;
+        if (age < 0.0F || age >= 34.0F) return 0.0F;
+
+        float fadeIn = smoothstep01(age / 2.0F);
+        float fadeOut = 1.0F - smoothstep01((age - 22.0F) / 12.0F);
+        return fadeIn * fadeOut;
+    }
+
+    private static float smoothstep01(float value) {
+        float t = Math.max(0.0F, Math.min(1.0F, value));
+        return t * t * (3.0F - 2.0F * t);
+    }
+
     public static boolean shouldHideWorldObjects() {
         return effectActive && isWorldFadeComplete();
     }
@@ -2771,14 +2813,43 @@ public final class TimeEraseFractureEffect {
                 trailDirection.x * 0.008D, 0.006D, trailDirection.z * 0.008D);
     }
 
-    /** Moves only the rendered real model a short step along the same path. */
+    /**
+     * Adds a small client-only visual lag to mobs during Time Erase.
+     * Their real position, hitbox, collisions and server movement are unchanged.
+     */
     public static Vec3 getVisualBodyOffset(LivingEntity target, float partialTick) {
-        Vec3 future = getPredictedFuturePosition(target, partialTick);
-        if (future == null) return null;
-        Vec3 origin = target.getPosition(partialTick);
-        // The real model advances only one fifth of the prediction interval,
-        // leaving the full 1.25-second red hologram clearly ahead of it.
-        return future.subtract(origin).scale(0.20D);
+        LocalPlayer observer = Minecraft.getInstance().player;
+        if (!ClientUtil.isUsingTimeErase || observer == null || target == null
+                || target == observer || target instanceof Player
+                || target instanceof StandEntity
+                || (target instanceof KingCrimsonCloneEntity clone && clone.getPlayer() == observer)
+                || target instanceof AbstractFish || target instanceof WaterAnimal
+                || !target.isAlive() || target.level() != observer.level()) {
+            return null;
+        }
+
+        Vec3 current = target.getPosition(partialTick);
+        int entityId = target.getId();
+        long now = System.nanoTime();
+        PredictionSmoother smoother = MOB_RENDER_POSITIONS.get(entityId);
+        if (smoother == null) {
+            MOB_RENDER_POSITIONS.put(entityId, new PredictionSmoother(current, now));
+            return Vec3.ZERO;
+        }
+
+        long elapsedNanos = Math.max(0L, now - smoother.lastUpdateNanos);
+        double elapsedSeconds = Math.min(0.10D, elapsedNanos / 1_000_000_000.0D);
+        if (elapsedNanos > 450_000_000L
+                || smoother.position.distanceToSqr(current) > 9.0D) {
+            smoother.position = current;
+        } else {
+            // A 75 ms response time creates a restrained trailing impression,
+            // rather than freezing mobs or changing their actual movement.
+            double blend = 1.0D - Math.exp(-elapsedSeconds / 0.075D);
+            smoother.position = smoother.position.lerp(current, blend);
+        }
+        smoother.lastUpdateNanos = now;
+        return smoother.position.subtract(current);
     }
 
     private static Vec3 predictForward(LivingEntity target, float partialTick, int leadTicks) {

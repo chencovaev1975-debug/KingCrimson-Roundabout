@@ -31,7 +31,8 @@
 - Six inner positions sit about 9 blocks from the player and twelve outer positions about 16.5 blocks away. Candidate ground anchors are rejected when they would put two fragment centres closer than 6.6 blocks, leaving visible gaps between terrain patches.
 - Each fragment has its own vertical offset (0.05–1.85 blocks) so the pieces form an uneven, layered silhouette.
 - Flowers, grass, ferns, mushrooms, crops, saplings, leaves and logs are captured inside each fragment's own ground footprint. Tree canopies are no longer expanded seven blocks beyond the fragment, preventing them from overlapping neighboring chunks.
-- Chunks begin departing at 1.40 s and finish their slower 1.4–2.5 block movement by 3.20 s.
-- A single shared alpha fade begins at 2.70 s and finishes at 4.20 s; entire fragments and their attached plants disappear together rather than crumbling into individual blocks.
-- Screen shake remains position-only (0.008 / 0.004 / 0.005 block axes); camera yaw and pitch remain unchanged so the first-person hand does not rotate with the shake.
+- Fragments become visible at 1.05 s (0.20 s earlier); their initial lift is synchronized with that earlier appearance.
+- Chunks begin departing at 1.40 s and finish their smooth 2.0–3.3 block movement by 3.20 s. The departure timing remains unchanged; only the travel distance increases.
+- A single shared alpha fade begins at 2.70 s and finishes at 3.70 s (0.50 s earlier); entire fragments and their attached plants disappear together rather than crumbling into individual blocks.
+- Camera shake is a weak vertical-only movement (0.010-block peak); no sideways motion or yaw/pitch rotation is applied.
 - GitHub Actions verifies patch application, source compatibility and JAR packaging. In-game placement, overlap, vegetation and FPS still require a live Minecraft test.

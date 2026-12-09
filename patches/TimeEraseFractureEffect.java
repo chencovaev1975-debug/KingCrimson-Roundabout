@@ -362,13 +362,9 @@ public final class TimeEraseFractureEffect {
         if (envelope <= 0.0F) return Vec3.ZERO;
 
         double time = Math.max(0.0D, elapsedTicks + partialTick - 26.0D) / 20.0D;
-        // Position-only shake keeps the first-person hand/crosshair steady.
-        // The small translation moves the world image a few pixels, not whole blocks.
-        double x = (Math.sin(time * 47.0D) + 0.42D * Math.sin(time * 73.0D + 1.1D))
-                * 0.008D * envelope;
-        double y = Math.sin(time * 57.0D + 0.8D) * 0.004D * envelope;
-        double z = Math.sin(time * 41.0D + 2.0D) * 0.005D * envelope;
-        return new Vec3(x, y, z);
+        // Gentle vertical-only shake: no lateral drift and no camera rotation.
+        double y = Math.sin(time * 22.0D + 0.8D) * 0.010D * envelope;
+        return new Vec3(0.0D, y, 0.0D);
     }
 
     public static float getCameraShakeYaw(float partialTick) {

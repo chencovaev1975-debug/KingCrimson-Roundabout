@@ -27,7 +27,7 @@ Personal modified Roundabout build for Minecraft Java 1.20.1 / Fabric. Based on 
 - The existing screen-space neon transition is retained unchanged.
 - Existing red future-position projections, smoothing, body offset, and subtle residue remain enabled.
 - The vertical camera shake still begins at 2.30 seconds and has been reduced further to a very subtle amplitude.
-- The King Crimson aura layer remains removed.
+- A client-side, continuous three-layer neon-magenta flame shell surrounds the local player throughout Time Erase. It uses broad connected mesh surfaces with a ragged, upward-flickering flame edge; it does not spawn orbiting rods, beams, stick particles or detached streaks.
 - These visual effects are client-side; no block states, collision, entities, or server world state are modified.
 
 ## Audio and ability behavior

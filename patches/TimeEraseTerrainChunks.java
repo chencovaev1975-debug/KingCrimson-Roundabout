@@ -323,8 +323,8 @@ public final class TimeEraseTerrainChunks {
         for (TerrainChunk chunk : CHUNKS) {
             double moveX = chunk.directionX * chunk.travel * departure;
             double moveZ = chunk.directionZ * chunk.travel * departure;
-            // No vertical lift, bobbing or pitch: captured blocks stay at their
-            // sampled ground height while the whole patch slides away horizontally.
+            // No flight arc or bobbing: the patch anchor stays at its sampled ground
+            // height. A separate, very small edge pivot below gives the slab its natural lean.
             double moveY = 0.0D;
 
             poseStack.pushPose();

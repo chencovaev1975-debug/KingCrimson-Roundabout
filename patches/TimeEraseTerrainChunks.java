@@ -14,17 +14,16 @@ import net.minecraft.client.renderer.block.BlockRenderDispatcher;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.level.block.BushBlock;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Random;
-import java.util.Set;
 
 /**
  * Builds and animates eighteen client-side pieces of the existing terrain.
@@ -35,41 +34,46 @@ import java.util.Set;
  */
 public final class TimeEraseTerrainChunks {
     private static final float SHOW_START_TICK = 25.0F;       // 1.25 s
-    private static final float DEPARTURE_START_TICK = 26.0F; // 1.30 s
-    private static final float DEPARTURE_END_TICK = 42.0F;   // 2.10 s
-    private static final float DISSOLVE_START_TICK = 32.0F;  // 1.60 s
-    private static final float DISSOLVE_END_TICK = 42.0F;    // 2.10 s
+    private static final float DEPARTURE_START_TICK = 28.0F; // 1.40 s
+    private static final float DEPARTURE_END_TICK = 64.0F;   // 3.20 s
+    private static final float DISSOLVE_START_TICK = 54.0F;  // 2.70 s
+    private static final float DISSOLVE_END_TICK = 84.0F;    // 4.20 s
 
     private static final int GROUND_DEPTH = 3;
     private static final int MAX_BLOCKS_PER_CHUNK = 600;
-    private static final int MAX_TREES_PER_CHUNK = 2;
-    private static final int TREE_CAPTURE_RADIUS = 7;
-    private static final int TREE_CAPTURE_HEIGHT = 40;
+    private static final int VEGETATION_CAPTURE_HEIGHT = 40;
+    private static final double MIN_FRAGMENT_SEPARATION = 6.6D;
 
     /*
-     * Coordinates are (forward, player's-right). The exact right-hand position
-     * is intentionally left empty; the remaining pieces occupy irregular front,
-     * back and diagonal positions rather than a circular ring.
+     * Coordinates are (forward, player's-right). Six inner and twelve outer
+     * positions create a layered layout with wide gaps between terrain patches.
+     * Each target is also checked against already accepted anchors at capture time.
      */
     private static final float[][] OFFSETS = {
-            {5.8F, -3.2F},
-            {7.6F, -5.7F},
-            {6.0F, -0.5F},
-            {0.3F, -6.0F},
-            {-4.8F, -3.6F},
-            {-7.1F, -5.5F},
-            {-6.6F, -0.8F},
-            {-4.1F, 4.4F},
-            {5.5F, 3.0F},
-            {9.4F, -1.1F},
-            {-9.3F, 4.1F},
-            {1.9F, 7.1F},
-            {10.5F, -3.9F},
-            {11.5F, 1.9F},
-            {-11.1F, -3.6F},
-            {-1.7F, 8.2F},
-            {4.7F, -8.2F},
-            {-11.0F, 6.0F}
+            {9.2F, 0.0F},
+            {4.6F, 7.97F},
+            {-4.6F, 7.97F},
+            {-9.2F, 0.0F},
+            {-4.6F, -7.97F},
+            {4.6F, -7.97F},
+            {15.93F, 4.27F},
+            {11.67F, 11.67F},
+            {4.27F, 15.93F},
+            {-4.27F, 15.93F},
+            {-11.67F, 11.67F},
+            {-15.93F, 4.27F},
+            {-15.93F, -4.27F},
+            {-11.67F, -11.67F},
+            {-4.27F, -15.93F},
+            {4.27F, -15.93F},
+            {11.67F, -11.67F},
+            {15.93F, -4.27F}
+    };
+
+    private static final float[] HEIGHT_OFFSETS = {
+            0.05F, 0.85F, 0.25F, 1.45F, 0.55F, 1.05F,
+            1.25F, 0.35F, 1.70F, 0.60F, 1.35F, 0.15F,
+            1.55F, 0.45F, 1.85F, 0.30F, 1.10F, 0.70F
     };
 
     private static final List<TerrainChunk> CHUNKS = new ArrayList<>(OFFSETS.length);
@@ -102,7 +106,7 @@ public final class TimeEraseTerrainChunks {
 
             long seed = mixSeed(playerSeed ^ (0x4B435F5445525241L + i * 0x9E3779B97F4A7C15L));
             TerrainChunk chunk = captureOne(level, player, requestedX, requestedZ, seed,
-                    forwardX, forwardZ, rightX, rightZ);
+                    forwardX, forwardZ, rightX, rightZ, HEIGHT_OFFSETS[i], CHUNKS);
             if (chunk != null && !chunk.blocks.isEmpty()) CHUNKS.add(chunk);
         }
     }
@@ -110,9 +114,10 @@ public final class TimeEraseTerrainChunks {
     private static TerrainChunk captureOne(ClientLevel level, LocalPlayer player,
                                            int requestedX, int requestedZ, long seed,
                                            double forwardX, double forwardZ,
-                                           double rightX, double rightZ) {
+                                           double rightX, double rightZ,
+                                           float heightOffset, List<TerrainChunk> existingChunks) {
         int[] anchor = findNearbyGround(level, player, requestedX, requestedZ,
-                forwardX, forwardZ, rightX, rightZ);
+                forwardX, forwardZ, rightX, rightZ, existingChunks);
         if (anchor == null) return null;
 
         int originX = anchor[0];
@@ -123,7 +128,6 @@ public final class TimeEraseTerrainChunks {
         float radiusX = 2.45F + random.nextFloat() * 0.34F;
         float radiusZ = 2.15F + random.nextFloat() * 0.34F;
         LinkedHashMap<Long, ChunkBlock> blocks = new LinkedHashMap<>();
-        List<TreeRoot> roots = new ArrayList<>(4);
 
         int scanX = (int) Math.ceil(radiusX + 0.5F);
         int scanZ = (int) Math.ceil(radiusZ + 0.5F);
@@ -150,51 +154,19 @@ public final class TimeEraseTerrainChunks {
                     addBlock(level, blocks, x, y, z, state);
                 }
 
-                // A tree belongs to this terrain chunk only when its first trunk
-                // block grows directly from the captured surface. This avoids
-                // treating raised branches as additional independent trees.
-                mutable.set(x, surfaceY + 1, z);
-                BlockState firstTreeBlock = level.getBlockState(mutable);
-                if (firstTreeBlock.is(BlockTags.LOGS)) {
-                    roots.add(new TreeRoot(x, surfaceY + 1, z));
-                }
-            }
-        }
-
-        // Bring each selected tree's trunk and canopy along as one part of the same fragment.
-        roots.sort((a, b) -> {
-            int adx = a.x - originX;
-            int adz = a.z - originZ;
-            int bdx = b.x - originX;
-            int bdz = b.z - originZ;
-            return Integer.compare(adx * adx + adz * adz, bdx * bdx + bdz * bdz);
-        });
-
-        Set<Long> capturedRoots = new HashSet<>();
-        int treeCount = 0;
-        for (TreeRoot root : roots) {
-            long rootKey = BlockPos.asLong(root.x, root.y, root.z);
-            if (!capturedRoots.add(rootKey)) continue;
-            if (treeCount >= MAX_TREES_PER_CHUNK || blocks.size() >= MAX_BLOCKS_PER_CHUNK) break;
-            treeCount++;
-
-            for (int dx = -TREE_CAPTURE_RADIUS; dx <= TREE_CAPTURE_RADIUS; dx++) {
-                for (int dz = -TREE_CAPTURE_RADIUS; dz <= TREE_CAPTURE_RADIUS; dz++) {
-                    if (dx * dx + dz * dz > TREE_CAPTURE_RADIUS * TREE_CAPTURE_RADIUS) continue;
-                    int x = root.x + dx;
-                    int z = root.z + dz;
-                    for (int y = root.y; y <= Math.min(root.y + TREE_CAPTURE_HEIGHT,
-                            level.getMaxBuildHeight() - 1); y++) {
-                        mutable.set(x, y, z);
-                        BlockState state = level.getBlockState(mutable);
-                        if (state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)) {
-                            addBlock(level, blocks, x, y, z, state);
-                            if (blocks.size() >= MAX_BLOCKS_PER_CHUNK) break;
-                        }
+                // Capture plants and the visible parts of trees only inside this
+                // fragment's own footprint. They stay attached to this terrain
+                // patch instead of reaching across and overlapping a neighbor.
+                int vegetationTop = Math.min(surfaceY + VEGETATION_CAPTURE_HEIGHT,
+                        level.getMaxBuildHeight() - 1);
+                for (int y = surfaceY + 1; y <= vegetationTop; y++) {
+                    mutable.set(x, y, z);
+                    BlockState vegetation = level.getBlockState(mutable);
+                    if (isVegetationState(vegetation)) {
+                        addBlock(level, blocks, x, y, z, vegetation);
                     }
                     if (blocks.size() >= MAX_BLOCKS_PER_CHUNK) break;
                 }
-                if (blocks.size() >= MAX_BLOCKS_PER_CHUNK) break;
             }
         }
 
@@ -209,20 +181,34 @@ public final class TimeEraseTerrainChunks {
         float yawTurn = (random.nextFloat() - 0.5F) * 8.0F;
         float pitchTurn = (random.nextFloat() - 0.5F) * 2.2F;
         float rollTurn = (random.nextFloat() - 0.5F) * 2.2F;
-        float travel = 2.0F + random.nextFloat() * 1.25F;
-        float verticalDrift = (random.nextFloat() - 0.5F) * 0.34F;
+        float travel = 1.4F + random.nextFloat() * 1.1F;
+        float verticalDrift = (random.nextFloat() - 0.5F) * 0.20F;
         float startYaw = (random.nextFloat() - 0.5F) * 12.0F;
 
         return new TerrainChunk(originX, originY, originZ,
                 (float) (dx / distance), (float) (dz / distance),
-                travel, verticalDrift, startYaw, yawTurn, pitchTurn, rollTurn,
+                travel, verticalDrift, heightOffset,
+                startYaw, yawTurn, pitchTurn, rollTurn,
                 seed, captured);
+    }
+
+    private static boolean isVegetationState(BlockState state) {
+        return !state.isAir()
+                && state.getFluidState().isEmpty()
+                && state.getRenderShape() == RenderShape.MODEL
+                && (state.getBlock() instanceof BushBlock
+                || state.is(BlockTags.FLOWERS)
+                || state.is(BlockTags.CROPS)
+                || state.is(BlockTags.SAPLINGS)
+                || state.is(BlockTags.LEAVES)
+                || state.is(BlockTags.LOGS));
     }
 
     private static int[] findNearbyGround(ClientLevel level, LocalPlayer player,
                                           int requestedX, int requestedZ,
                                           double forwardX, double forwardZ,
-                                          double rightX, double rightZ) {
+                                          double rightX, double rightZ,
+                                          List<TerrainChunk> existingChunks) {
         int bestX = 0, bestY = Integer.MIN_VALUE, bestZ = 0;
         int bestDistance = Integer.MAX_VALUE;
 
@@ -240,6 +226,18 @@ public final class TimeEraseTerrainChunks {
                     double forwardDistance = px * forwardX + pz * forwardZ;
                     double lateral = px * rightX + pz * rightZ;
                     if (Math.abs(forwardDistance) < 2.5D && lateral > 0.0D) continue;
+
+                    boolean tooClose = false;
+                    for (TerrainChunk existing : existingChunks) {
+                        double separationX = x - existing.originX;
+                        double separationZ = z - existing.originZ;
+                        if (separationX * separationX + separationZ * separationZ
+                                < MIN_FRAGMENT_SEPARATION * MIN_FRAGMENT_SEPARATION) {
+                            tooClose = true;
+                            break;
+                        }
+                    }
+                    if (tooClose) continue;
 
                     int surfaceY = findTerrainSurfaceY(level, x, z);
                     if (surfaceY == Integer.MIN_VALUE) continue;
@@ -316,7 +314,7 @@ public final class TimeEraseTerrainChunks {
         for (TerrainChunk chunk : CHUNKS) {
             double moveX = chunk.directionX * chunk.travel * departure;
             double moveZ = chunk.directionZ * chunk.travel * departure;
-            double moveY = 0.015D + detach * 0.14D
+            double moveY = chunk.heightOffset + 0.015D + detach * 0.14D
                     + Math.sin(departure * Math.PI) * 0.12D
                     + chunk.verticalDrift * departure;
 
@@ -449,15 +447,6 @@ public final class TimeEraseTerrainChunks {
         }
     }
 
-    private static final class TreeRoot {
-        final int x, y, z;
-        TreeRoot(int x, int y, int z) {
-            this.x = x;
-            this.y = y;
-            this.z = z;
-        }
-    }
-
     private static final class ChunkBlock {
         final int x, y, z;
         final BlockState state;
@@ -474,14 +463,14 @@ public final class TimeEraseTerrainChunks {
     private static final class TerrainChunk {
         final int originX, originY, originZ;
         final float directionX, directionZ;
-        final float travel, verticalDrift;
+        final float travel, verticalDrift, heightOffset;
         final float startYaw, yawTurn, pitchTurn, rollTurn;
         final long seed;
         final List<ChunkBlock> blocks;
 
         TerrainChunk(int originX, int originY, int originZ,
                      float directionX, float directionZ,
-                     float travel, float verticalDrift,
+                     float travel, float verticalDrift, float heightOffset,
                      float startYaw, float yawTurn, float pitchTurn, float rollTurn,
                      long seed, List<ChunkBlock> blocks) {
             this.originX = originX;
@@ -491,6 +480,7 @@ public final class TimeEraseTerrainChunks {
             this.directionZ = directionZ;
             this.travel = travel;
             this.verticalDrift = verticalDrift;
+            this.heightOffset = heightOffset;
             this.startYaw = startYaw;
             this.yawTurn = yawTurn;
             this.pitchTurn = pitchTurn;

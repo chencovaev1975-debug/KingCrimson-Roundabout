@@ -41,6 +41,7 @@ replace_once(
             ci.cancel();
         }
         if (TimeEraseFractureEffect.shouldHideWorldBlocks()) {
+            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
             ci.cancel();
             return;
         }
@@ -366,9 +367,15 @@ update_source_once(
             ci.cancel();
             return;
         }
-        if (routed != $$0) {
+        if (routed != $0) {
             ci.cancel();
             Minecraft.getInstance().getSoundManager().play(routed);
+            return;
+        }
+        // Allow our approved MASTER-channel Time Erase tracks through without
+        // the unrelated Sound Plunder positional filter.
+        if (routed.getSource() == SoundSource.MASTER
+                && TimeEraseFractureEffect.isAllowedTimeEraseSound(routed)) {
             return;
         }
         if (Minecraft.getInstance().player != null){""",

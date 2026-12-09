@@ -45,20 +45,20 @@ public final class TimeEraseTerrainChunks {
     private static final int TREE_CAPTURE_HEIGHT = 26;
 
     /*
-     * Coordinates are (forward, player's-left). Every lateral value is zero
-     * or negative, so no terrain chunk is deliberately placed on the player's
-     * right. Distances are intentionally uneven instead of a circular ring.
+     * Coordinates are (forward, player's-right). The exact right-hand position
+     * is intentionally left empty; the remaining pieces occupy irregular front,
+     * back and diagonal positions rather than a circular ring.
      */
     private static final float[][] OFFSETS = {
-            {9.5F, -5.8F},
+            {10.5F, -5.8F},
             {14.0F, -10.5F},
-            {7.0F, -0.5F},
+            {6.0F, -0.5F},
             {0.5F, -10.5F},
             {-6.0F, -4.5F},
             {-13.0F, -10.0F},
             {-12.0F, -1.4F},
-            {-3.0F, -14.5F},
-            {18.0F, -4.2F}
+            {-6.0F, 6.5F},
+            {11.0F, 6.0F}
     };
 
     private static final List<TerrainChunk> CHUNKS = new ArrayList<>(OFFSETS.length);
@@ -82,23 +82,25 @@ public final class TimeEraseTerrainChunks {
 
         for (int i = 0; i < OFFSETS.length; i++) {
             float forward = OFFSETS[i][0];
-            float left = OFFSETS[i][1];
+            float side = OFFSETS[i][1];
             int requestedX = (int) Math.floor(player.getX()
-                    + forwardX * forward + rightX * left);
+                    + forwardX * forward + rightX * side);
             int requestedZ = (int) Math.floor(player.getZ()
-                    + forwardZ * forward + rightZ * left);
+                    + forwardZ * forward + rightZ * side);
 
             long seed = mixSeed(playerSeed ^ (0x4B435F5445525241L + i * 0x9E3779B97F4A7C15L));
             TerrainChunk chunk = captureOne(level, player, requestedX, requestedZ, seed,
-                    rightX, rightZ);
+                    forwardX, forwardZ, rightX, rightZ);
             if (chunk != null && !chunk.blocks.isEmpty()) CHUNKS.add(chunk);
         }
     }
 
     private static TerrainChunk captureOne(ClientLevel level, LocalPlayer player,
                                            int requestedX, int requestedZ, long seed,
+                                           double forwardX, double forwardZ,
                                            double rightX, double rightZ) {
-        int[] anchor = findNearbyGround(level, player, requestedX, requestedZ, rightX, rightZ);
+        int[] anchor = findNearbyGround(level, player, requestedX, requestedZ,
+                forwardX, forwardZ, rightX, rightZ);
         if (anchor == null) return null;
 
         int originX = anchor[0];
@@ -212,6 +214,7 @@ public final class TimeEraseTerrainChunks {
 
     private static int[] findNearbyGround(ClientLevel level, LocalPlayer player,
                                           int requestedX, int requestedZ,
+                                          double forwardX, double forwardZ,
                                           double rightX, double rightZ) {
         int bestX = 0, bestY = Integer.MIN_VALUE, bestZ = 0;
         int bestDistance = Integer.MAX_VALUE;
@@ -223,10 +226,13 @@ public final class TimeEraseTerrainChunks {
                     int x = requestedX + dx;
                     int z = requestedZ + dz;
 
-                    // Keep the entire arrangement on the player's left/forward/back side.
-                    double lateral = (x + 0.5D - player.getX()) * rightX
-                            + (z + 0.5D - player.getZ()) * rightZ;
-                    if (lateral > -0.15D) continue;
+                    // Leave the direct-right sector empty, but retain the front-right
+                    // and back-right diagonal fragments so the pieces still surround the player.
+                    double px = x + 0.5D - player.getX();
+                    double pz = z + 0.5D - player.getZ();
+                    double forwardDistance = px * forwardX + pz * forwardZ;
+                    double lateral = px * rightX + pz * rightZ;
+                    if (Math.abs(forwardDistance) < 2.5D && lateral > 0.0D) continue;
 
                     int surfaceY = findTerrainSurfaceY(level, x, z);
                     if (surfaceY == Integer.MIN_VALUE) continue;

@@ -477,7 +477,7 @@ update_source_once(
     powers,
     "return ClientNetworking.getAppropriateConfig().kingCrimsonSettings.timeEraseDuration;",
     "return 244;",
-    "set Time Erase to 240 ticks (12.0 seconds) to match the two replacement recordings"
+    "set Time Erase to 244 ticks (12.2 seconds) so the second recording finishes"
 )
 
 update_source_once(

@@ -34,10 +34,10 @@ import java.util.Random;
  */
 public final class TimeEraseTerrainChunks {
     private static final float SHOW_START_TICK = 23.0F;       // 1.15 s
-    private static final float DEPARTURE_START_TICK = 28.0F; // 1.40 s
-    private static final float DEPARTURE_END_TICK = 60.0F;   // 3.00 s
-    private static final float DISSOLVE_START_TICK = 54.0F;  // 2.70 s
-    private static final float DISSOLVE_END_TICK = 70.0F;    // 3.50 s
+    private static final float DEPARTURE_START_TICK = 23.0F; // move immediately when visible
+    private static final float DEPARTURE_END_TICK = 43.0F;   // 2.15 s: one second of travel
+    private static final float DISSOLVE_START_TICK = 43.0F;  // begin dissolving after one second
+    private static final float DISSOLVE_END_TICK = 48.0F;    // fully gone after a short 0.25 s fade
 
     private static final int GROUND_DEPTH = 3;
     private static final int MAX_BLOCKS_PER_CHUNK = 600;
@@ -70,12 +70,6 @@ public final class TimeEraseTerrainChunks {
             {15.93F, -4.27F}
     };
 
-    private static final float[] HEIGHT_OFFSETS = {
-            0.05F, 0.85F, 0.25F, 1.45F, 0.55F, 1.05F,
-            1.25F, 0.35F, 1.70F, 0.60F, 1.35F, 0.15F,
-            1.55F, 0.45F, 1.85F, 0.30F, 1.10F, 0.70F
-    };
-
     private static final List<TerrainChunk> CHUNKS = new ArrayList<>(OFFSETS.length);
 
     private TimeEraseTerrainChunks() {}
@@ -106,7 +100,7 @@ public final class TimeEraseTerrainChunks {
 
             long seed = mixSeed(playerSeed ^ (0x4B435F5445525241L + i * 0x9E3779B97F4A7C15L));
             TerrainChunk chunk = captureOne(level, player, requestedX, requestedZ, seed,
-                    forwardX, forwardZ, rightX, rightZ, HEIGHT_OFFSETS[i], CHUNKS);
+                    forwardX, forwardZ, rightX, rightZ, CHUNKS);
             if (chunk != null && !chunk.blocks.isEmpty()) CHUNKS.add(chunk);
         }
     }
@@ -115,7 +109,7 @@ public final class TimeEraseTerrainChunks {
                                            int requestedX, int requestedZ, long seed,
                                            double forwardX, double forwardZ,
                                            double rightX, double rightZ,
-                                           float heightOffset, List<TerrainChunk> existingChunks) {
+                                           List<TerrainChunk> existingChunks) {
         int[] anchor = findNearbyGround(level, player, requestedX, requestedZ,
                 forwardX, forwardZ, rightX, rightZ, existingChunks);
         if (anchor == null) return null;
@@ -178,17 +172,14 @@ public final class TimeEraseTerrainChunks {
         double distance = Math.sqrt(dx * dx + dz * dz);
         if (distance < 0.001D) return null;
 
+        // Keep each captured terrain slab level; only its horizontal heading varies.
         float yawTurn = (random.nextFloat() - 0.5F) * 8.0F;
-        float pitchTurn = (random.nextFloat() - 0.5F) * 2.2F;
-        float rollTurn = (random.nextFloat() - 0.5F) * 2.2F;
         float travel = 2.8F + random.nextFloat() * 1.4F;
-        float verticalDrift = (random.nextFloat() - 0.5F) * 0.20F;
         float startYaw = (random.nextFloat() - 0.5F) * 12.0F;
 
         return new TerrainChunk(originX, originY, originZ,
                 (float) (dx / distance), (float) (dz / distance),
-                travel, verticalDrift, heightOffset,
-                startYaw, yawTurn, pitchTurn, rollTurn,
+                travel, startYaw, yawTurn,
                 seed, captured);
     }
 
@@ -296,7 +287,6 @@ public final class TimeEraseTerrainChunks {
         BlockRenderDispatcher dispatcher = minecraft.getBlockRenderer();
         Vec3 cameraPosition = camera.getPosition();
 
-        float detach = smoothstep((currentTick - SHOW_START_TICK) / 2.0F);
         float departure = smoothstep((currentTick - DEPARTURE_START_TICK)
                 / (DEPARTURE_END_TICK - DEPARTURE_START_TICK));
         float fade = smoothstep((currentTick - DISSOLVE_START_TICK)
@@ -314,9 +304,9 @@ public final class TimeEraseTerrainChunks {
         for (TerrainChunk chunk : CHUNKS) {
             double moveX = chunk.directionX * chunk.travel * departure;
             double moveZ = chunk.directionZ * chunk.travel * departure;
-            double moveY = chunk.heightOffset + 0.015D + detach * 0.14D
-                    + Math.sin(departure * Math.PI) * 0.12D
-                    + chunk.verticalDrift * departure;
+            // No vertical lift, bobbing or pitch: captured blocks stay at their
+            // sampled ground height while the whole patch slides away horizontally.
+            double moveY = 0.0D;
 
             poseStack.pushPose();
             try {
@@ -325,13 +315,11 @@ public final class TimeEraseTerrainChunks {
                         chunk.originY + moveY - cameraPosition.y,
                         chunk.originZ + moveZ - cameraPosition.z
                 );
-                // Rotate around the terrain chunk's ground-level centre, keeping
-                // its tree trunks and leaves attached to the same moving mesh.
+                // Rotate only around the vertical axis. The terrain slab stays level
+                // and does not tilt or rise out of the ground as it moves away.
                 poseStack.translate(0.5D, 0.0D, 0.5D);
                 poseStack.mulPose(Axis.YP.rotationDegrees(
                         chunk.startYaw + chunk.yawTurn * departure));
-                poseStack.mulPose(Axis.XP.rotationDegrees(chunk.pitchTurn * departure));
-                poseStack.mulPose(Axis.ZP.rotationDegrees(chunk.rollTurn * departure));
                 poseStack.translate(-0.5D, 0.0D, -0.5D);
 
                 for (ChunkBlock block : chunk.blocks) {
@@ -463,15 +451,14 @@ public final class TimeEraseTerrainChunks {
     private static final class TerrainChunk {
         final int originX, originY, originZ;
         final float directionX, directionZ;
-        final float travel, verticalDrift, heightOffset;
-        final float startYaw, yawTurn, pitchTurn, rollTurn;
+        final float travel;
+        final float startYaw, yawTurn;
         final long seed;
         final List<ChunkBlock> blocks;
 
         TerrainChunk(int originX, int originY, int originZ,
                      float directionX, float directionZ,
-                     float travel, float verticalDrift, float heightOffset,
-                     float startYaw, float yawTurn, float pitchTurn, float rollTurn,
+                     float travel, float startYaw, float yawTurn,
                      long seed, List<ChunkBlock> blocks) {
             this.originX = originX;
             this.originY = originY;
@@ -479,12 +466,8 @@ public final class TimeEraseTerrainChunks {
             this.directionX = directionX;
             this.directionZ = directionZ;
             this.travel = travel;
-            this.verticalDrift = verticalDrift;
-            this.heightOffset = heightOffset;
             this.startYaw = startYaw;
             this.yawTurn = yawTurn;
-            this.pitchTurn = pitchTurn;
-            this.rollTurn = rollTurn;
             this.seed = seed;
             this.blocks = blocks;
         }

@@ -31,6 +31,72 @@ jobs:
           cp ../addon/README.md README-addon.md
           python3 ../addon/patches/apply_patch.py
 
+      - name: Install and verify the two original Time Erase recordings
+        working-directory: roundabout
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+
+          install_shared_ogg() {
+            local share_url="$1"
+            local destination="$2"
+            local expected_duration="$3"
+            local encoded_url temp_file codec duration
+
+            encoded_url="$(printf '%s' "$share_url" | base64 -w 0 | tr '+/' '-_' | tr -d '=')"
+            temp_file="$(mktemp --suffix=.ogg)"
+
+            curl --fail --location --retry 3 --retry-delay 2 \
+              "https://api.onedrive.com/v1.0/shares/u!${encoded_url}/root/content" \
+              --output "$temp_file"
+
+            if [ "$(head -c 4 "$temp_file")" != "OggS" ]; then
+              echo "Downloaded audio is not an Ogg container: $destination"
+              exit 1
+            fi
+
+            codec="$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 "$temp_file")"
+            if [ "$codec" != "vorbis" ]; then
+              echo "Expected Vorbis audio for $destination, got: $codec"
+              exit 1
+            fi
+
+            duration="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$temp_file")"
+            python3 - "$duration" "$expected_duration" "$destination" <<'PY'
+          import sys
+          actual = float(sys.argv[1])
+          expected = float(sys.argv[2])
+          name = sys.argv[3]
+          if abs(actual - expected) > 0.05:
+              raise SystemExit(f"{name}: expected about {expected:.3f}s, got {actual:.6f}s")
+          print(f"{name}: verified duration {actual:.6f}s")
+          PY
+
+            # Decode every Ogg page; this catches CRC errors that header-only
+            # codec checks miss. Keep the source bytes unchanged.
+            ffmpeg -v error -xerror -i "$temp_file" -f null -
+            mkdir -p "$(dirname "$destination")"
+            install -m 0644 "$temp_file" "$destination"
+            rm -f "$temp_file"
+          }
+
+          install_shared_ogg \
+            "https://1drv.ms/v/c/c60d1521e4d50032/IQAoU3xvH8EcQ4io3sihcfKZAdgo9qMiUDhe-uitJMgPJYo" \
+            "common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg" \
+            "2.507755"
+
+          install_shared_ogg \
+            "https://1drv.ms/v/c/c60d1521e4d50032/IQDA_HfgZh4qRYjXijZ_D3FmATuC1f1nmfEON82U3wN25aw" \
+            "common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg" \
+            "9.473741"
+
+          echo "Both original user recordings passed full Vorbis decode validation."
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
@@ -45,6 +111,43 @@ jobs:
 
       - name: Inspect build outputs
         run: find roundabout -type f -path "*/build/libs/*" -print
+
+      - name: Verify recordings inside the built mod JAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          JAR_FILE="$(find roundabout/fabric/build/libs -maxdepth 1 -type f -name '*.jar' \
+            ! -name '*sources*' ! -name '*javadoc*' | head -n 1)"
+          test -n "$JAR_FILE"
+          TEMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TEMP_DIR"' EXIT
+
+          verify_embedded_audio() {
+            local asset="$1"
+            local expected_duration="$2"
+            local output="$TEMP_DIR/$(basename "$asset")"
+            unzip -p "$JAR_FILE" "$asset" > "$output"
+            test "$(head -c 4 "$output")" = "OggS"
+
+            local codec duration
+            codec="$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 "$output")"
+            test "$codec" = "vorbis"
+            duration="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$output")"
+            python3 - "$duration" "$expected_duration" "$asset" <<'PY'
+          import sys
+          actual = float(sys.argv[1])
+          expected = float(sys.argv[2])
+          name = sys.argv[3]
+          if abs(actual - expected) > 0.05:
+              raise SystemExit(f"{name}: expected {expected:.3f}s, got {actual:.6f}s")
+          print(f"{name}: {actual:.6f}s, Vorbis")
+          PY
+            ffmpeg -v error -xerror -i "$output" -f null -
+          }
+
+          verify_embedded_audio "assets/roundabout/sounds/time_erase_full.ogg" "2.507755"
+          verify_embedded_audio "assets/roundabout/sounds/time_erase_pvp_main.ogg" "9.473741"
+          echo "The JAR contains both fully decodable original recordings."
 
       - name: Upload Fabric jar
         uses: actions/upload-artifact@v4

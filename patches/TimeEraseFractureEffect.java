@@ -98,18 +98,14 @@ public final class TimeEraseFractureEffect {
     private static final int MAX_SMALL_FRAGMENT_COUNT = 90;
     // Wide distribution gives the oversized chunks room to remain visually separate.
     private static final int FRAGMENT_RADIUS = 13;
-    // The shake starts with the debris launch and lasts one second longer: 2.30–4.20 s.
-    private static final int CAMERA_SHAKE_END_TICK = 84;
-    private static final int CUSTOM_THEME_TICK = 84;
+    // Start the second user-supplied PvP track three seconds after activation.
+    private static final int SECOND_SOUND_TICK = 60;
     private static final int ROCK_LIFETIME_TICKS = 50;
     private static final int ROCK_FADE_TICKS = 10;
     private static final int ROCK_EMERGENCE_TICKS = 7;
     // Dissolve the captured terrain in the same short burst as the rocks launch.
     private static final int GROUND_DISSOLVE_TICKS = 4;
     private static final int ROCK_MAX_SPAWN_DELAY_TICKS = 2;
-    private static final double SLASH_DELAY_SECONDS = 1.08D;
-    private static final double SLASH_TRAVEL_SECONDS = 0.16D;
-    private static final double SLASH_FADE_SECONDS = 0.06D;
     private static final int FUTURE_LEAD_TICKS = 25;
     private static final int BIG_ROCK_COUNT = 22;
     private static final int MEDIUM_ROCK_COUNT = 26;
@@ -152,20 +148,17 @@ public final class TimeEraseFractureEffect {
 
     private static boolean previousAbilityActive;
     private static boolean effectActive;
-    private static boolean customThemePlayed;
+    private static boolean secondSoundPlayed;
     private static boolean rocksCreated;
     private static boolean groundCracksCreated;
     private static boolean crackNetworkCreated;
     private static boolean worldAudioMuted;
     private static int groundCrackBuildIndex;
     private static int elapsedTicks;
-    private static long effectStartNanos;
     private static ClientLevel capturedLevel;
     private static double centerX;
     private static double centerY;
     private static double centerZ;
-    private static float appliedCameraShake;
-    private static SimpleSoundInstance themeInstance;
 
     private TimeEraseFractureEffect() {}
 
@@ -180,10 +173,8 @@ public final class TimeEraseFractureEffect {
             reset();
         }
 
-        // Keep local audio isolation and theme lifecycle from the latest
-        // single-scene build, without scanning or capturing world blocks.
+        // Keep ordinary world audio muted only for the active PvP cut.
         if (!abilityActive) {
-            stopTheme();
             restoreWorldAudio();
         }
 
@@ -191,7 +182,6 @@ public final class TimeEraseFractureEffect {
             begin(player, level);
         } else if (effectActive) {
             if (!ClientUtil.renderTimeErase()) {
-                stopTheme();
                 restoreWorldAudio();
                 effectActive = false;
                 BLOCKS.clear();
@@ -210,11 +200,12 @@ public final class TimeEraseFractureEffect {
             } else {
                 elapsedTicks++;
 
-                // Keep the established Diavolo theme start/stop timing.
-                if (abilityActive && !customThemePlayed && elapsedTicks >= CUSTOM_THEME_TICK) {
-                    themeInstance = SimpleSoundInstance.forUI(ModSounds.DIAVOLO_THEME_EVENT, 1.0F);
-                    Minecraft.getInstance().getSoundManager().play(themeInstance);
-                    customThemePlayed = true;
+                // Play the second supplied recording after the three-second intro.
+                if (abilityActive && !secondSoundPlayed && elapsedTicks >= SECOND_SOUND_TICK) {
+                    SimpleSoundInstance secondSound =
+                            SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_PVP_MAIN_EVENT, 1.0F);
+                    Minecraft.getInstance().getSoundManager().play(secondSound);
+                    secondSoundPlayed = true;
                 }
             }
         }
@@ -223,7 +214,6 @@ public final class TimeEraseFractureEffect {
     }
 
     private static void begin(LocalPlayer player, ClientLevel level) {
-        stopTheme();
         BLOCKS.clear();
         GROUND_ANCHORS.clear();
         ROCKS.clear();
@@ -240,16 +230,14 @@ public final class TimeEraseFractureEffect {
         centerZ = player.getZ();
 
         elapsedTicks = 0;
-        effectStartNanos = System.nanoTime();
         effectActive = true;
-        createGroundFragments(level, player);
-        customThemePlayed = false;
+        // PvP base: no debris is generated or rendered; only the cosmic scene remains.
+        secondSoundPlayed = false;
         rocksCreated = false;
         groundCracksCreated = false;
         groundCrackBuildIndex = 0;
         FUTURE_PREDICTIONS.clear();
         FUTURE_PARTICLE_TIMES.clear();
-        appliedCameraShake = 0.0F;
         muteWorldAudio();
 
         // No block capture: the hidden terrain is never reconstructed as a
@@ -257,7 +245,6 @@ public final class TimeEraseFractureEffect {
     }
 
     public static void reset() {
-        stopTheme();
         restoreWorldAudio();
         BLOCKS.clear();
         GROUND_ANCHORS.clear();
@@ -272,13 +259,11 @@ public final class TimeEraseFractureEffect {
         capturedLevel = null;
         previousAbilityActive = false;
         effectActive = false;
-        customThemePlayed = false;
+        secondSoundPlayed = false;
         rocksCreated = false;
         groundCracksCreated = false;
         groundCrackBuildIndex = 0;
         elapsedTicks = 0;
-        effectStartNanos = 0L;
-        appliedCameraShake = 0.0F;
         FUTURE_PREDICTIONS.clear();
         FUTURE_PARTICLE_TIMES.clear();
     }
@@ -320,17 +305,9 @@ public final class TimeEraseFractureEffect {
      * shake begins. The frame partial tick keeps the fade smooth above 20 FPS.
      */
     /** Briefly brighten rendered block textures without turning the whole surface white. */
+    /** No brightening flash in the PvP base. */
     public static float getWorldBlockFadeBrightness() {
-        if (!effectActive || !ClientUtil.isUsingTimeErase) return 1.0F;
-        float time = elapsedTicks + Minecraft.getInstance().getFrameTime();
-        return time >= BLOCK_BRIGHTEN_START_TICK && time < BLOCK_BRIGHTEN_END_TICK
-                ? BLOCK_BRIGHTEN_MULTIPLIER : 1.0F;
-    }
-
-    /** Keep normal chunks for the brief brightening pulse, then reveal cosmic gaps. */
-    public static boolean shouldHideWorldBlocks() {
-        if (!effectActive || !ClientUtil.isUsingTimeErase) return false;
-        return elapsedTicks + Minecraft.getInstance().getFrameTime() >= NORMAL_CHUNK_HIDE_TICK;
+        return 1.0F;
     }
 
     /**
@@ -341,11 +318,9 @@ public final class TimeEraseFractureEffect {
         return effectActive && ClientUtil.renderTimeErase();
     }
 
-    /** Reset the chunk shader tint at the end of each brightened chunk layer. */
+    /** No custom chunk tint is active in the PvP base. */
     public static boolean isWorldBlockFadeActive() {
-        if (!effectActive) return false;
-        float time = elapsedTicks + Minecraft.getInstance().getFrameTime();
-        return time >= BLOCK_BRIGHTEN_START_TICK && time < BLOCK_BRIGHTEN_END_TICK;
+        return false;
     }
 
     public static boolean isWorldAudioMuted() {
@@ -361,8 +336,7 @@ public final class TimeEraseFractureEffect {
         ResourceLocation id = sound.getLocation();
 
         if (id.equals(ModSounds.TIME_ERASE_FULL_ID)
-                || id.equals(ModSounds.TIME_ERASE_END_ID)
-                || id.equals(ModSounds.DIAVOLO_THEME_ID)) {
+                || id.equals(ModSounds.TIME_ERASE_PVP_MAIN_ID)) {
             return true;
         }
 
@@ -399,6 +373,8 @@ public final class TimeEraseFractureEffect {
      */
     public static SoundInstance routeTimeEraseSound(SoundInstance sound) {
         if (sound == null) return null;
+        // The old Roundabout end sting is intentionally removed from this cut.
+        if (sound.getLocation().equals(ModSounds.TIME_ERASE_END_ID)) return null;
         if (!worldAudioMuted && !ClientUtil.isUsingTimeErase) return sound;
         if (!isAllowedTimeEraseSound(sound)) return null;
         if (sound.getSource() == SoundSource.MASTER) return sound;
@@ -491,15 +467,6 @@ public final class TimeEraseFractureEffect {
         @Override
         public boolean canPlaySound() {
             return original.canPlaySound();
-        }
-    }
-
-    private static void stopTheme() {
-        // Stop by event id as well as by instance to catch any queued/restarted copy.
-        Minecraft.getInstance().getSoundManager().stop(ModSounds.DIAVOLO_THEME_ID, null);
-        if (themeInstance != null) {
-            Minecraft.getInstance().getSoundManager().stop(themeInstance);
-            themeInstance = null;
         }
     }
 
@@ -628,44 +595,10 @@ public final class TimeEraseFractureEffect {
         return false;
     }
 
+    /** The PvP base intentionally renders no debris; a later pass will add the new chunk system. */
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource buffer,
                               Camera camera, float partialTick) {
-        if (!effectActive) return;
-        float time = elapsedTicks + partialTick;
-        if (time < FRAGMENT_REVEAL_TICK || time >= FRAGMENT_END_TICK || GROUND_FRAGMENTS.isEmpty()) return;
-
-        View view = new View(camera);
-        float largeToMedium = clamp01((time - LARGE_TO_MEDIUM_START_TICK)
-                / (float) (LARGE_TO_MEDIUM_END_TICK - LARGE_TO_MEDIUM_START_TICK));
-        float mediumToSmall = clamp01((time - MEDIUM_TO_SMALL_START_TICK)
-                / (float) (MEDIUM_TO_SMALL_END_TICK - MEDIUM_TO_SMALL_START_TICK));
-        float fadeProgress = clamp01((time - SMALL_FRAGMENT_FADE_START_TICK)
-                / (float) (FRAGMENT_END_TICK - SMALL_FRAGMENT_FADE_START_TICK));
-        float finalFade = 1.0F - fadeProgress * fadeProgress * (3.0F - 2.0F * fadeProgress);
-
-        // Stage 1: the original giant, thick boulders are fully visible.
-        // They shrink and fade as their daughter chunks split away.
-        float largeAlpha = 1.0F - largeToMedium;
-        if (largeAlpha > 0.0F) {
-            renderGroundFragments(GROUND_FRAGMENTS, poseStack, buffer, view, time,
-                    largeAlpha, 1.0F - largeToMedium * 0.58F);
-        }
-
-        // Stage 2: medium 3D rock chunks move apart from the large boulders,
-        // then themselves break up and disappear as the small fragments emerge.
-        float mediumAlpha = largeToMedium * finalFade;
-        if (mediumAlpha > 0.0F) {
-            // Medium rocks remain alongside their child fragments until the common fade.
-            renderFragmentShards(MEDIUM_FRAGMENTS, poseStack, buffer, view, time,
-                    largeToMedium, mediumAlpha, 1.0F - mediumToSmall * 0.18F);
-        }
-
-        // Stage 3: small fragments emerge at 2.30 s and remain beside medium chunks.
-        float smallAlpha = mediumToSmall * finalFade;
-        if (smallAlpha > 0.0F) {
-            renderFragmentShards(SMALL_FRAGMENTS, poseStack, buffer, view, time,
-                    mediumToSmall, smallAlpha, 1.0F - (1.0F - finalFade) * 0.45F);
-        }
+        // Deliberately empty: keep only the cosmic sky scene in this stage.
     }
 
     private static float clamp01(float value) { return Math.max(0.0F, Math.min(1.0F, value)); }
@@ -2713,30 +2646,6 @@ public final class TimeEraseFractureEffect {
                 .endVertex();
     }
 
-    /** Returns normalized upward-travel progress, or -1 before the scheduled pass. */
-    public static float getSlashRevealProgress(float partialTick) {
-        if (!effectActive || effectStartNanos == 0L) return -1.0F;
-        double elapsedSeconds = (System.nanoTime() - effectStartNanos) / 1_000_000_000.0D;
-        double slashAge = elapsedSeconds - SLASH_DELAY_SECONDS;
-        if (slashAge < 0.0D || slashAge > SLASH_TRAVEL_SECONDS + SLASH_FADE_SECONDS) {
-            return -1.0F;
-        }
-        return (float) Math.max(0.0D, Math.min(1.0D, slashAge / SLASH_TRAVEL_SECONDS));
-    }
-
-    /** Hold full opacity during the pass, then softly fade after leaving the top edge. */
-    public static float getSlashFade(float partialTick) {
-        if (!effectActive || effectStartNanos == 0L) return 0.0F;
-        double elapsedSeconds = (System.nanoTime() - effectStartNanos) / 1_000_000_000.0D;
-        double slashAge = elapsedSeconds - SLASH_DELAY_SECONDS;
-        if (slashAge < 0.0D || slashAge > SLASH_TRAVEL_SECONDS + SLASH_FADE_SECONDS) {
-            return 0.0F;
-        }
-        if (slashAge <= SLASH_TRAVEL_SECONDS) return 1.0F;
-        return (float) Math.max(0.0D,
-                1.0D - (slashAge - SLASH_TRAVEL_SECONDS) / SLASH_FADE_SECONDS);
-    }
-
     /**
      * Predicts a 1.25-second visual future for a living entity. This is strictly
      * client-side rendering: the real entity, its hitbox and server movement
@@ -2901,34 +2810,6 @@ public final class TimeEraseFractureEffect {
             }
         }
         return origin;
-    }
-
-    public static void applyCameraShake(PoseStack poseStack, float partialTick) {
-        appliedCameraShake = cameraShake(partialTick);
-        if (appliedCameraShake != 0.0F) {
-            poseStack.translate(0.0D, appliedCameraShake, 0.0D);
-        }
-    }
-
-    public static float getCameraShakeOffset(float partialTick) {
-        return cameraShake(partialTick);
-    }
-
-    public static void removeCameraShake(PoseStack poseStack) {
-        if (appliedCameraShake != 0.0F) {
-            poseStack.translate(0.0D, -appliedCameraShake, 0.0D);
-            appliedCameraShake = 0.0F;
-        }
-    }
-
-    private static float cameraShake(float partialTick) {
-        if (!effectActive) return 0.0F;
-        float t = elapsedTicks + partialTick;
-        if (t < SHATTER_TICK || t >= CAMERA_SHAKE_END_TICK) return 0.0F;
-        float progress = (t - SHATTER_TICK)
-                / (float) (CAMERA_SHAKE_END_TICK - SHATTER_TICK);
-        float envelope = (float) Math.pow(1.0F - progress, 1.35D);
-        return (float) Math.sin((t - SHATTER_TICK) * 2.15F) * 0.025F * envelope;
     }
 
     /**

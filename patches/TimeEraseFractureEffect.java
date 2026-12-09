@@ -370,13 +370,15 @@ public final class TimeEraseFractureEffect {
     }
 
     public static float getCameraShakeYaw(float partialTick) {
-        // Keep the first-person hand and crosshair completely steady.
-        return 0.0F;
+        float envelope = getCameraShakeEnvelope(partialTick);
+        double time = Math.max(0.0D, elapsedTicks + partialTick - 26.0D) / 20.0D;
+        return (float) (Math.sin(time * 49.0D + 0.3D) * 0.035D * envelope);
     }
 
     public static float getCameraShakePitch(float partialTick) {
-        // No camera rotation: the held item/hand will not wobble with the effect.
-        return 0.0F;
+        float envelope = getCameraShakeEnvelope(partialTick);
+        double time = Math.max(0.0D, elapsedTicks + partialTick - 26.0D) / 20.0D;
+        return (float) (Math.sin(time * 55.0D + 1.4D) * 0.025D * envelope);
     }
 
     private static float getCameraShakeEnvelope(float partialTick) {

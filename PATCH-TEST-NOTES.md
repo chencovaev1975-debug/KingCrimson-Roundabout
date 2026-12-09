@@ -23,3 +23,12 @@
 - The renderer checks distance and camera visibility; forward pieces are no longer excluded by a central camera cone.
 - Pink transition, characters/Stand visuals, aura, audio routing and the 1.60 s crack-start timing are untouched.
 - GitHub Actions verifies patch application, source compatibility and JAR packaging. In-game visual fidelity and FPS still require a live Minecraft test.
+
+
+## Active terrain-chunk Time Erase revision
+
+- The active render path uses 18 client-side terrain snapshots; the older fragment cascade above remains inactive.
+- The 18 capture positions are moved closer to the player, approximately 6–12.5 blocks from the centre, subject to valid terrain being available.
+- Chunks start departing at 1.30 s, travel only 2.0–3.25 blocks, and complete their departure by 2.10 s.
+- A single shared alpha fade begins at 1.60 s and makes each complete chunk disappear by 2.10 s; individual blocks are not removed in a staggered pattern.
+- Screen shake is position-only (0.008 / 0.004 / 0.005 block axes); camera yaw and pitch remain unchanged so the first-person hand does not rotate with the shake.

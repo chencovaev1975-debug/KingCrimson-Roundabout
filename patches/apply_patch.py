@@ -475,8 +475,31 @@ powers = root / "common/src/main/java/net/hydra/jojomod/stand/powers/PowersKingC
 update_source_once(
     powers,
     "return ClientNetworking.getAppropriateConfig().kingCrimsonSettings.timeEraseDuration;",
-    "return 474;",
-    "set Time Erase to 474 ticks (23.7 seconds) to match the supplied recordings"
+    "return 240;",
+    "set Time Erase to 240 ticks (12.0 seconds) to match the two replacement recordings"
+)
+
+update_source_once(
+    powers,
+    """                if (!(self instanceof Player pl && pl.isCreative())) {
+                    ticksOfEraseLeft--;
+                    if (ticksOfEraseLeft == 0) {
+                        if (self.level().isClientSide()) {
+                            C2SPacketUtil.trySingleBytePacket(PacketDataIndex.SINGLE_STAND_TRIGGER_2);
+                        } else {
+                            timeErase();
+                        }
+                    }
+                }""",
+    """                ticksOfEraseLeft--;
+                if (ticksOfEraseLeft == 0) {
+                    if (self.level().isClientSide()) {
+                        C2SPacketUtil.trySingleBytePacket(PacketDataIndex.SINGLE_STAND_TRIGGER_2);
+                    } else {
+                        timeErase();
+                    }
+                }""",
+    "auto-end the audio-timed Time Erase in both Survival and Creative"
 )
 
 update_source_once(

@@ -98,8 +98,8 @@ public final class TimeEraseFractureEffect {
     private static final int MAX_SMALL_FRAGMENT_COUNT = 90;
     // Wide distribution gives the oversized chunks room to remain visually separate.
     private static final int FRAGMENT_RADIUS = 13;
-    // Start the second user-supplied PvP track three seconds after activation.
-    private static final int SECOND_SOUND_TICK = 60;
+    // The replacement activation OGG is 2.507755 s; start the main track on the nearest 20 TPS tick.
+    private static final int SECOND_SOUND_TICK = 50;
     // Start the terrain transition at 1.50 seconds and finish it with a restrained 150 ms fade.
     private static final int WORLD_FADE_START_TICK = 30;
     private static final long WORLD_FADE_DURATION_NANOS = 150_000_000L;

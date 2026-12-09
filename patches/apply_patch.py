@@ -340,24 +340,41 @@ replace_once(
     "render debris after the opaque world batch"
 )
 
-replace_once(
-    renderer,
-    """    private void roundabout$renderLevelLead(PoseStack $0, float partialTick, long $2, boolean $3,
-                                        Camera $4, GameRenderer $5, LightTexture $6,
-                                        Matrix4f matrix, CallbackInfo ci) {
+# Rename the injected handler parameters explicitly, then add both scene renderers.
+# Avoid depending on the upstream source's obfuscated local parameter names.
+renderer_source = renderer.read_text(encoding="utf-8")
+hook_marker = "    private void roundabout$renderLevelLead("
+hook_start = renderer_source.find(hook_marker)
+if hook_start < 0:
+    raise SystemExit("Time Erase render hook: method declaration not found")
 
-        Player player = Minecraft.getInstance().player;""",
-    """    private void roundabout$renderLevelLead(PoseStack poseStack, float partialTick, long frameTime, boolean renderBlockOutline,
+header_marker = "Matrix4f matrix, CallbackInfo ci) {"
+header_end = renderer_source.find(header_marker, hook_start)
+if header_end < 0:
+    raise SystemExit("Time Erase render hook: parameter list terminator not found")
+header_end += len(header_marker)
+
+new_header = """    private void roundabout$renderLevelLead(PoseStack poseStack, float partialTick, long frameTime, boolean renderBlockOutline,
                                         Camera camera, GameRenderer gameRenderer, LightTexture lightTexture,
-                                        Matrix4f matrix, CallbackInfo ci) {
+                                        Matrix4f matrix, CallbackInfo ci) {"""
+renderer_source = renderer_source[:hook_start] + new_header + renderer_source[header_end:]
 
-        // Keep the live camera-relative PoseStack after the opaque world batch flush.
+body_marker = "        Player player = Minecraft.getInstance().player;"
+body_pos = renderer_source.find(body_marker, hook_start)
+if body_pos < 0:
+    raise SystemExit("Time Erase render hook: method body anchor not found")
+
+if "TimeEraseAuraRenderer.render(" not in renderer_source:
+    render_calls = """        // Render the grounded scene pieces and the continuous flame shell in world space.
         TimeEraseFractureEffect.render(poseStack, this.renderBuffers.bufferSource(), camera, partialTick);
         TimeEraseAuraRenderer.render(poseStack, this.renderBuffers.bufferSource(), camera, partialTick);
 
-        Player player = Minecraft.getInstance().player;""",
-    "render Time Erase debris inside the native camera-relative LevelRenderer pass"
-)
+"""
+    renderer_source = renderer_source[:body_pos] + render_calls + renderer_source[body_pos:]
+
+renderer.write_text(renderer_source, encoding="utf-8")
+
+
 
 # Add the user's second, client-local Time Erase theme as a separate sound.
 # The activation event itself remains untouched.

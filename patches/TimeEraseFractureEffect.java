@@ -13,6 +13,7 @@ import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -209,7 +210,7 @@ public final class TimeEraseFractureEffect {
                 groundCrackBuildIndex = 0;
                 FUTURE_PREDICTIONS.clear();
                 FUTURE_PARTICLE_TIMES.clear();
-        MOB_RENDER_POSITIONS.clear();
+                MOB_RENDER_POSITIONS.clear();
             } else {
                 elapsedTicks++;
                 if (elapsedTicks >= WORLD_FADE_START_TICK && worldFadeStartNanos == 0L) {
@@ -257,6 +258,7 @@ public final class TimeEraseFractureEffect {
         groundCrackBuildIndex = 0;
         FUTURE_PREDICTIONS.clear();
         FUTURE_PARTICLE_TIMES.clear();
+        MOB_RENDER_POSITIONS.clear();
         muteWorldAudio();
         // Keep the activation track on MASTER so muting the PLAYERS category cannot cut it off.
         activationSoundStartNanos = System.nanoTime();
@@ -297,6 +299,7 @@ public final class TimeEraseFractureEffect {
         worldFadeStartNanos = 0L;
         FUTURE_PREDICTIONS.clear();
         FUTURE_PARTICLE_TIMES.clear();
+        MOB_RENDER_POSITIONS.clear();
     }
 
     /**

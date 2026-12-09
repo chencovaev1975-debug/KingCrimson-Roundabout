@@ -172,14 +172,32 @@ public final class TimeEraseTerrainChunks {
         double distance = Math.sqrt(dx * dx + dz * dz);
         if (distance < 0.001D) return null;
 
-        // Keep each captured terrain slab level; only its horizontal heading varies.
+        // Give each terrain patch a small, independent resting tilt.
+        // The pivot sits at one outer edge, so that edge stays grounded while
+        // the opposite side lifts slightly under the patch's own weight.
         float yawTurn = (random.nextFloat() - 0.5F) * 8.0F;
         float travel = 2.8F + random.nextFloat() * 1.4F;
         float startYaw = (random.nextFloat() - 0.5F) * 12.0F;
+        boolean tiltAroundZ = random.nextBoolean();
+        boolean positiveEdge = random.nextBoolean();
+        float tiltMagnitude = 2.0F + random.nextFloat() * 2.0F;
+        float tiltPivotX = 0.5F;
+        float tiltPivotZ = 0.5F;
+        float tiltAngle;
+
+        if (tiltAroundZ) {
+            tiltPivotX += positiveEdge ? radiusX : -radiusX;
+            // Raise the interior side while the selected outer edge remains down.
+            tiltAngle = positiveEdge ? -tiltMagnitude : tiltMagnitude;
+        } else {
+            tiltPivotZ += positiveEdge ? radiusZ : -radiusZ;
+            tiltAngle = positiveEdge ? tiltMagnitude : -tiltMagnitude;
+        }
 
         return new TerrainChunk(originX, originY, originZ,
                 (float) (dx / distance), (float) (dz / distance),
                 travel, startYaw, yawTurn,
+                tiltAroundZ, tiltAngle, tiltPivotX, tiltPivotZ,
                 seed, captured);
     }
 
@@ -316,12 +334,19 @@ public final class TimeEraseTerrainChunks {
                         chunk.originY + moveY - cameraPosition.y,
                         chunk.originZ + moveZ - cameraPosition.z
                 );
-                // Rotate only around the vertical axis. The terrain slab stays level
-                // and does not tilt or rise out of the ground as it moves away.
+                // Preserve the existing small heading change around the chunk center.
                 poseStack.translate(0.5D, 0.0D, 0.5D);
                 poseStack.mulPose(Axis.YP.rotationDegrees(
                         chunk.startYaw + chunk.yawTurn * departure));
                 poseStack.translate(-0.5D, 0.0D, -0.5D);
+
+                // Rock the whole patch by only 2-4 degrees around one outer edge.
+                // Using the edge as the pivot creates a subtle weight-on-the-edge
+                // lean instead of rotating the slab evenly around its center.
+                poseStack.translate(chunk.tiltPivotX, 0.0D, chunk.tiltPivotZ);
+                poseStack.mulPose((chunk.tiltAroundZ ? Axis.ZP : Axis.XP)
+                        .rotationDegrees(chunk.tiltAngle));
+                poseStack.translate(-chunk.tiltPivotX, 0.0D, -chunk.tiltPivotZ);
 
                 for (ChunkBlock block : chunk.blocks) {
                     poseStack.pushPose();
@@ -454,12 +479,16 @@ public final class TimeEraseTerrainChunks {
         final float directionX, directionZ;
         final float travel;
         final float startYaw, yawTurn;
+        final boolean tiltAroundZ;
+        final float tiltAngle, tiltPivotX, tiltPivotZ;
         final long seed;
         final List<ChunkBlock> blocks;
 
         TerrainChunk(int originX, int originY, int originZ,
                      float directionX, float directionZ,
                      float travel, float startYaw, float yawTurn,
+                     boolean tiltAroundZ, float tiltAngle,
+                     float tiltPivotX, float tiltPivotZ,
                      long seed, List<ChunkBlock> blocks) {
             this.originX = originX;
             this.originY = originY;
@@ -469,6 +498,10 @@ public final class TimeEraseTerrainChunks {
             this.travel = travel;
             this.startYaw = startYaw;
             this.yawTurn = yawTurn;
+            this.tiltAroundZ = tiltAroundZ;
+            this.tiltAngle = tiltAngle;
+            this.tiltPivotX = tiltPivotX;
+            this.tiltPivotZ = tiltPivotZ;
             this.seed = seed;
             this.blocks = blocks;
         }

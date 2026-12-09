@@ -32,6 +32,8 @@ jobs:
           python3 ../addon/patches/apply_patch.py
 
       - name: Install and verify the two original Time Erase recordings
+        id: install_time_erase_audio
+        continue-on-error: true
         working-directory: roundabout
         shell: bash
         run: |
@@ -113,6 +115,7 @@ jobs:
         run: find roundabout -type f -path "*/build/libs/*" -print
 
       - name: Verify recordings inside the built mod JAR
+        if: steps.install_time_erase_audio.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail

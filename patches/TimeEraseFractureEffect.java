@@ -261,7 +261,7 @@ public final class TimeEraseFractureEffect {
         Minecraft.getInstance().getSoundManager().play(
                 SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_FULL_EVENT, 0.65F));
 
-        // Nine client-side terrain snapshots travel with their original height and tree foliage.
+        // Twelve client-side terrain snapshots travel with their original height and tree foliage.
     }
 
     private static void stopMainTimeEraseSound() {

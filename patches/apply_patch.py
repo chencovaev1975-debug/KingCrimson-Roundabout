@@ -31,6 +31,19 @@ replace_once(
 )
 
 # Keep ordinary chunks hidden; only the bounded client-side fracture snapshot is re-rendered.
+renderer_class = """@Mixin(LevelRenderer.class)
+public abstract class ZLevelRenderer implements ILevelRenderer {"""
+renderer_source = renderer.read_text(encoding="utf-8")
+if "roundabout$timeEraseTintApplied" not in renderer_source:
+    replace_once(
+        renderer,
+        renderer_class,
+        renderer_class + """
+    @Unique
+    private boolean roundabout$timeEraseTintApplied = false;""",
+        "add per-render shader tint state"
+    )
+
 replace_once(
     renderer,
     """        if (ClientUtil.isUnderRTZ() && ClientUtil.rtzTicks >= 4 && ClientUtil.rtzTicks < ClientUtil.RTZ_DURATION - 4) {
@@ -42,6 +55,7 @@ replace_once(
         }
         if (TimeEraseFractureEffect.shouldHideWorldBlocks()) {
             RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);
+            this.roundabout$timeEraseTintApplied = false;
             ci.cancel();
             return;
         }
@@ -49,9 +63,10 @@ replace_once(
         if (Math.abs(worldFadeBrightness - 1.0F) > 0.0001F) {
             RenderSystem.setShaderColor(
                     worldFadeBrightness, worldFadeBrightness, worldFadeBrightness, 1.0F);
+            this.roundabout$timeEraseTintApplied = true;
         }
     }""",
-    "hide normal world chunks during Time Erase"
+    "hide normal world chunks and track the fade tint"
 )
 
 # Restore the chunk shader tint after every normally completed layer.
@@ -60,7 +75,7 @@ if "roundabout$restoreTimeEraseWorldFade" not in renderer_source:
     close = renderer_source.rfind("}")
     if close < 0:
         raise SystemExit("world fade reset hook: class closing brace not found")
-    renderer.write_text(renderer_source[:close] + "\n    @Inject(method = \"renderChunkLayer\", at = @At(\"RETURN\"), require = 1)\n    private void roundabout$restoreTimeEraseWorldFade(RenderType renderType, PoseStack matrices,\n                                                       double cameraX, double cameraY, double cameraZ,\n                                                       Matrix4f positionMatrix, CallbackInfo ci) {\n        if (TimeEraseFractureEffect.isWorldBlockFadeActive()) {\n            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);\n        }\n    }\n\n" + renderer_source[close:], encoding="utf-8")
+    renderer.write_text(renderer_source[:close] + "\n    @Inject(method = \"renderChunkLayer\", at = @At(\"RETURN\"), require = 1)\n    private void roundabout$restoreTimeEraseWorldFade(RenderType renderType, PoseStack matrices,\n                                                       double cameraX, double cameraY, double cameraZ,\n                                                       Matrix4f positionMatrix, CallbackInfo ci) {\n        if (this.roundabout$timeEraseTintApplied) {\n            RenderSystem.setShaderColor(1.0F, 1.0F, 1.0F, 1.0F);\n            this.roundabout$timeEraseTintApplied = false;\n        }\n    }\n\n" + renderer_source[close:], encoding="utf-8")
 
 
 # Never render Roundabout's native red projection for StandEntity models during Time Erase.

@@ -318,7 +318,8 @@ public final class TimeEraseFractureEffect {
     /** Briefly brighten rendered block textures without turning the whole surface white. */
     /** No brightening flash: terrain dims only during the short final transition. */
     public static float getWorldBlockFadeBrightness() {
-        if (worldFadeStartNanos == 0L) return 1.0F;
+        // Once Time Erase ends, never carry its final zero brightness into normal terrain rendering.
+        if (!effectActive || worldFadeStartNanos == 0L) return 1.0F;
         double raw = (System.nanoTime() - worldFadeStartNanos)
                 / (double) WORLD_FADE_DURATION_NANOS;
         float progress = (float) Math.max(0.0D, Math.min(1.0D, raw));

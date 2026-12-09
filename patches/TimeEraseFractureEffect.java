@@ -99,9 +99,9 @@ public final class TimeEraseFractureEffect {
     private static final int MAX_SMALL_FRAGMENT_COUNT = 90;
     // Wide distribution gives the oversized chunks room to remain visually separate.
     private static final int FRAGMENT_RADIUS = 13;
-    // The replacement activation OGG is 2.507755 s; start the main track on the nearest 20 TPS tick.
-    // 2.507755102 s activation recording + exactly 0.20 s requested gap.
-    private static final long SECOND_SOUND_DELAY_NANOS = 2_707_755_102L;
+    // Start the second user recording 1.50 s after the activation sound begins.
+    // Its 9.473741 s runtime brings the full cut to 10.973741 s (11.0 s at 20 TPS).
+    private static final long SECOND_SOUND_DELAY_NANOS = 1_500_000_000L;
     // Start the terrain transition at 1.50 seconds and finish it with a restrained 150 ms fade.
     private static final int WORLD_FADE_START_TICK = 23; // 1.15 s; fully hidden at about 1.30 s
     private static final long WORLD_FADE_DURATION_NANOS = 150_000_000L;
@@ -217,7 +217,7 @@ public final class TimeEraseFractureEffect {
                     worldFadeStartNanos = System.nanoTime();
                 }
 
-                // Play the second supplied recording after the three-second intro.
+                // Play the second supplied recording 1.50 seconds after activation.
                 if (abilityActive && !secondSoundPlayed && activationSoundStartNanos != 0L
                         && System.nanoTime() - activationSoundStartNanos >= SECOND_SOUND_DELAY_NANOS) {
                     SimpleSoundInstance secondSound =
@@ -393,6 +393,28 @@ public final class TimeEraseFractureEffect {
 
     public static boolean shouldHideWorldObjects() {
         return effectActive && isWorldFadeComplete();
+    }
+
+    /**
+     * Remove fish and cave-dwelling mobs from the local Time Erase scene.
+     * Fish are hidden everywhere; other mobs are hidden only when their
+     * vertical center is clearly below the local world-surface height.
+     */
+    public static boolean shouldHideTimeEraseEntity(net.minecraft.world.entity.Entity entity) {
+        if (entity == null || !shouldHideWorldObjects()) return false;
+        if (entity instanceof AbstractFish) return true;
+        if (!(entity instanceof net.minecraft.world.entity.Mob)) return false;
+
+        ClientLevel level = Minecraft.getInstance().level;
+        if (level == null) return false;
+
+        BlockPos position = entity.blockPosition();
+        int surfaceY = level.getHeight(
+                Heightmap.Types.WORLD_SURFACE, position.getX(), position.getZ());
+        if (surfaceY <= level.getMinBuildHeight()) return false;
+
+        double entityCenterY = entity.getY() + entity.getBbHeight() * 0.5D;
+        return entityCenterY < surfaceY - 2.5D;
     }
 
     public static boolean shouldHideWorldBlocks() {

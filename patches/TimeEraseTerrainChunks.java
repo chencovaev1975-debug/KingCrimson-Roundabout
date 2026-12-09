@@ -33,11 +33,11 @@ import java.util.Random;
  * state is changed. The older rock/debris cascades are deliberately not called.
  */
 public final class TimeEraseTerrainChunks {
-    private static final float SHOW_START_TICK = 21.0F;       // 1.05 s
+    private static final float SHOW_START_TICK = 23.0F;       // 1.15 s
     private static final float DEPARTURE_START_TICK = 28.0F; // 1.40 s
-    private static final float DEPARTURE_END_TICK = 64.0F;   // 3.20 s
+    private static final float DEPARTURE_END_TICK = 60.0F;   // 3.00 s
     private static final float DISSOLVE_START_TICK = 54.0F;  // 2.70 s
-    private static final float DISSOLVE_END_TICK = 74.0F;    // 3.70 s
+    private static final float DISSOLVE_END_TICK = 70.0F;    // 3.50 s
 
     private static final int GROUND_DEPTH = 3;
     private static final int MAX_BLOCKS_PER_CHUNK = 600;
@@ -181,7 +181,7 @@ public final class TimeEraseTerrainChunks {
         float yawTurn = (random.nextFloat() - 0.5F) * 8.0F;
         float pitchTurn = (random.nextFloat() - 0.5F) * 2.2F;
         float rollTurn = (random.nextFloat() - 0.5F) * 2.2F;
-        float travel = 2.0F + random.nextFloat() * 1.3F;
+        float travel = 2.8F + random.nextFloat() * 1.4F;
         float verticalDrift = (random.nextFloat() - 0.5F) * 0.20F;
         float startYaw = (random.nextFloat() - 0.5F) * 12.0F;
 

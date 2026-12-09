@@ -285,6 +285,10 @@ replace_once(
 replace_once(
     renderer,
     """        if (entity != null){
+            if (TimeEraseFractureEffect.shouldHideTimeEraseEntity(entity)) {
+                ci.cancel();
+                return;
+            }
             IEntityAndData entityAndData = ((IEntityAndData)entity);""",
     """        if (entity != null){
             if (TimeEraseFractureEffect.shouldHideWorldObjects()
@@ -478,8 +482,8 @@ powers = root / "common/src/main/java/net/hydra/jojomod/stand/powers/PowersKingC
 update_source_once(
     powers,
     "return ClientNetworking.getAppropriateConfig().kingCrimsonSettings.timeEraseDuration;",
-    "return 245;",
-    "set Time Erase to 245 ticks (12.25 seconds) for one tick of audio timing margin"
+    "return 220;",
+    "set Time Erase to 220 ticks (11.0 seconds), matching the 1.5 s delay plus the 9.473741 s second track to the nearest 20 TPS tick"
 )
 
 update_source_once(

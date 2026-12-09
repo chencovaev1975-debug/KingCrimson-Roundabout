@@ -99,9 +99,9 @@ public final class TimeEraseFractureEffect {
     private static final int MAX_SMALL_FRAGMENT_COUNT = 90;
     // Wide distribution gives the oversized chunks room to remain visually separate.
     private static final int FRAGMENT_RADIUS = 13;
-    // Start the second user recording 1.50 s after the activation sound begins.
-    // Its 9.473741 s runtime brings the full cut to 10.973741 s (11.0 s at 20 TPS).
-    private static final long SECOND_SOUND_DELAY_NANOS = 1_500_000_000L;
+    // The activation recording is 2.507755 s; start the second recording 1.50 s after it ends.
+    // The 9.473741 s second track brings the full cut to 13.481496 s (13.50 s at 20 TPS).
+    private static final long SECOND_SOUND_DELAY_NANOS = 4_007_755_102L;
     // Start the terrain transition at 1.50 seconds and finish it with a restrained 150 ms fade.
     private static final int WORLD_FADE_START_TICK = 23; // 1.15 s; fully hidden at about 1.30 s
     private static final long WORLD_FADE_DURATION_NANOS = 150_000_000L;
@@ -217,7 +217,7 @@ public final class TimeEraseFractureEffect {
                     worldFadeStartNanos = System.nanoTime();
                 }
 
-                // Play the second supplied recording 1.50 seconds after activation.
+                // Play the second supplied recording 1.50 seconds after the activation track ends.
                 if (abilityActive && !secondSoundPlayed && activationSoundStartNanos != 0L
                         && System.nanoTime() - activationSoundStartNanos >= SECOND_SOUND_DELAY_NANOS) {
                     SimpleSoundInstance secondSound =

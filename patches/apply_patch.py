@@ -482,8 +482,8 @@ powers = root / "common/src/main/java/net/hydra/jojomod/stand/powers/PowersKingC
 update_source_once(
     powers,
     "return ClientNetworking.getAppropriateConfig().kingCrimsonSettings.timeEraseDuration;",
-    "return 220;",
-    "set Time Erase to 220 ticks (11.0 seconds), matching the 1.5 s delay plus the 9.473741 s second track to the nearest 20 TPS tick"
+    "return 270;",
+    "set Time Erase to 270 ticks (13.5 seconds), matching the 2.507755 s activation + 1.5 s gap + 9.473741 s second track to the nearest 20 TPS tick"
 )
 
 update_source_once(

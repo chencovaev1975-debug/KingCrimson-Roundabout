@@ -35,6 +35,6 @@
 - Chunks begin departing at 1.40 s and complete their faster 2.8–4.2 block movement by 3.00 s.
 - A single shared alpha fade begins at 2.70 s and finishes at 3.50 s (0.20 s earlier); entire fragments and their attached plants disappear together rather than crumbling into individual blocks.
 - Every fish entity is hidden during the erased scene. Other mobs are hidden only when their vertical center is more than 2.5 blocks below the local world-surface height, so cave mobs disappear without hiding ordinary surface mobs.
-- The second sound begins 1.50 s after the activation sound starts. Its 9.473741 s duration gives a 10.973741 s total; the ability is set to 220 ticks (11.00 s), the nearest duration available at 20 TPS (about 26 ms later).
+- The second sound begins 1.50 s after the 2.507755 s activation sound finishes (about 4.007755 s after activation). Its 9.473741 s duration gives a 13.481496 s total; the ability is set to 270 ticks (13.50 s), the nearest duration available at 20 TPS (about 18.5 ms later).
 - Camera shake is a weak vertical-only movement (0.010-block peak); no sideways motion or yaw/pitch rotation is applied.
 - GitHub Actions verifies patch application, source compatibility and JAR packaging. In-game placement, overlap, vegetation and FPS still require a live Minecraft test.

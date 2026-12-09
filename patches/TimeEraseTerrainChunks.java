@@ -39,10 +39,10 @@ public final class TimeEraseTerrainChunks {
     private static final float DISSOLVE_END_TICK = 76.0F;    // 3.80 s
 
     private static final int GROUND_DEPTH = 3;
-    private static final int MAX_BLOCKS_PER_CHUNK = 220;
+    private static final int MAX_BLOCKS_PER_CHUNK = 600;
     private static final int MAX_TREES_PER_CHUNK = 2;
-    private static final int TREE_CAPTURE_RADIUS = 5;
-    private static final int TREE_CAPTURE_HEIGHT = 26;
+    private static final int TREE_CAPTURE_RADIUS = 7;
+    private static final int TREE_CAPTURE_HEIGHT = 40;
 
     /*
      * Coordinates are (forward, player's-right). The exact right-hand position
@@ -139,18 +139,13 @@ public final class TimeEraseTerrainChunks {
                     addBlock(level, blocks, x, y, z, state);
                 }
 
-                // A tree belongs to this terrain chunk only when its trunk begins
-                // inside the chunk's ground footprint.
-                for (int y = surfaceY + 1; y <= Math.min(surfaceY + 5, level.getMaxBuildHeight() - 1); y++) {
-                    mutable.set(x, y, z);
-                    BlockState state = level.getBlockState(mutable);
-                    if (state.is(BlockTags.LOGS)) {
-                        mutable.set(x, y - 1, z);
-                        if (!level.getBlockState(mutable).is(BlockTags.LOGS)) {
-                            roots.add(new TreeRoot(x, y, z));
-                        }
-                        break;
-                    }
+                // A tree belongs to this terrain chunk only when its first trunk
+                // block grows directly from the captured surface. This avoids
+                // treating raised branches as additional independent trees.
+                mutable.set(x, surfaceY + 1, z);
+                BlockState firstTreeBlock = level.getBlockState(mutable);
+                if (firstTreeBlock.is(BlockTags.LOGS)) {
+                    roots.add(new TreeRoot(x, surfaceY + 1, z));
                 }
             }
         }

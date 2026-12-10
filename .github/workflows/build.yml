@@ -104,10 +104,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y ffmpeg
-          fi
           JAR_FILE="$(find roundabout/fabric/build/libs -maxdepth 1 -type f -name '*.jar' \
             ! -name '*sources*' ! -name '*javadoc*' | head -n 1)"
           test -n "$JAR_FILE"
@@ -116,37 +112,28 @@ jobs:
 
           verify_embedded_audio() {
             local asset="$1"
-            local expected_duration="$2"
+            local expected_size="$2"
             local expected_sha256="$3"
             local output="$TEMP_DIR/$(basename "$asset")"
             unzip -p "$JAR_FILE" "$asset" > "$output"
+            test "$(stat -c '%s' "$output")" = "$expected_size"
             test "$(head -c 4 "$output")" = "OggS"
-
-            local codec duration
-            codec="$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 "$output")"
-            test "$codec" = "vorbis"
-            duration="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$output")"
+            local actual_sha256
             actual_sha256="$(sha256sum "$output" | cut -d ' ' -f1)"
             if [ "$actual_sha256" != "$expected_sha256" ]; then
               echo "$asset: SHA-256 mismatch: $actual_sha256"
               exit 1
             fi
-            python3 - "$duration" "$expected_duration" "$asset" <<'PY'
-          import sys
-          actual = float(sys.argv[1])
-          expected = float(sys.argv[2])
-          name = sys.argv[3]
-          if abs(actual - expected) > 0.05:
-              raise SystemExit(f"{name}: expected {expected:.3f}s, got {actual:.6f}s")
-          print(f"{name}: {actual:.6f}s, Vorbis")
-          PY
-            ffmpeg -v error -xerror -i "$output" -f null -
+            echo "$asset: original OGG bytes verified ($expected_size bytes, SHA-256 matched)."
           }
 
-          verify_embedded_audio "assets/roundabout/sounds/king_crimson_barrage.ogg" "3.715193" "cc863718fde8ee7c2ac6e3279fd17b28a4c3eaf83a519396ef7ff4867da88948"
-          verify_embedded_audio "assets/roundabout/sounds/time_erase_full.ogg" "2.507755" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
-          verify_embedded_audio "assets/roundabout/sounds/time_erase_pvp_main.ogg" "9.473741" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
-          echo "The JAR contains both fully decodable original recordings."
+          # The source OGGs are independently validated before installation;
+          # matching these exact hashes in the JAR proves the shipped bytes
+          # are the same originals and avoids depending on runner ffmpeg packages.
+          verify_embedded_audio "assets/roundabout/sounds/king_crimson_barrage.ogg" "48786" "cc863718fde8ee7c2ac6e3279fd17b28a4c3eaf83a519396ef7ff4867da88948"
+          verify_embedded_audio "assets/roundabout/sounds/time_erase_full.ogg" "35988" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
+          verify_embedded_audio "assets/roundabout/sounds/time_erase_pvp_main.ogg" "112591" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
+          echo "The JAR contains the exact three original OGG recordings."
 
       - name: Upload Fabric jar
         uses: actions/upload-artifact@v4

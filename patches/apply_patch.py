@@ -472,6 +472,7 @@ update_source_once(
             ci.cancel();
             return;
         }
+        // Four SoundManager ticks at 20 TPS = 0.20 seconds after charge preparation.
         if (TimeEraseFractureEffect.isKingCrimsonBarrageSound(routed)
                 && !TimeEraseFractureEffect.consumeBarrageSoundDelay(routed)) {
             TimeEraseFractureEffect.markBarrageSoundDelayed(routed);

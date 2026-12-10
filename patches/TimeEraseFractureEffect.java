@@ -262,7 +262,7 @@ public final class TimeEraseFractureEffect {
         muteWorldAudio();
         // Start the first original recording immediately on Time Erase activation.
         Minecraft.getInstance().getSoundManager().play(
-                SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_FULL_EVENT, 0.65F));
+                SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_FULL_EVENT, 1.0F));
 
         // Eighteen client-side terrain snapshots travel with their original height and tree foliage.
     }
@@ -291,7 +291,6 @@ public final class TimeEraseFractureEffect {
         capturedLevel = null;
         previousAbilityActive = false;
         effectActive = false;
-        firstSoundPlayed = false;
         secondSoundPlayed = false;
         DELAYED_BARRAGE_SOUNDS.clear();
         rocksCreated = false;

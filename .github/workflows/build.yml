@@ -25,35 +25,17 @@ jobs:
           ref: 16ae85aa2338269192923418ad42930215a74f0c
           path: roundabout
 
-      - name: Download the last verified build artifact
-        uses: actions/download-artifact@v4
-        continue-on-error: true
-        with:
-          name: KingCrimson-Roundabout-Fabric-1.20.1
-          run-id: 48363298803
-          repository: ${{ github.repository }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          path: previous-build
-
-      - name: Restore and verify the original King Crimson barrage recording
+      - name: Verify original King Crimson barrage recording
         working-directory: addon
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p patches/assets
-          jar_file=""
-          if [ -d ../previous-build ]; then
-            jar_file="$(find ../previous-build -type f -name '*.jar' ! -name '*sources*' ! -name '*javadoc*' | head -n 1 || true)"
-          fi
-          if [ -n "$jar_file" ]; then
-            unzip -p "$jar_file" assets/roundabout/sounds/king_crimson_barrage.ogg > patches/assets/king_crimson_barrage.ogg
-          fi
           test -f patches/assets/king_crimson_barrage.ogg
           test "$(stat -c '%s' patches/assets/king_crimson_barrage.ogg)" = "48786"
           test "$(sha256sum patches/assets/king_crimson_barrage.ogg | cut -d ' ' -f1)" = "cc863718fde8ee7c2ac6e3279fd17b28a4c3eaf83a519396ef7ff4867da88948"
           test "$(head -c 4 patches/assets/king_crimson_barrage.ogg)" = "OggS"
-          echo "Original King Crimson barrage recording verified from the last successful JAR."
-          
+          echo "Original King Crimson barrage recording verified from the checked-in source asset."
+
       - name: Apply King Crimson visual patch
         working-directory: roundabout
         run: |
@@ -66,80 +48,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          mkdir -p common/src/main/resources/assets/roundabout/sounds
 
-          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y ffmpeg
-          fi
+          install -m 0644 ../addon/patches/assets/time_erase_activation.ogg \
+            common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg
+          install -m 0644 ../addon/patches/assets/time_erase_pvp_main.ogg \
+            common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg
 
-          install_shared_ogg() {
-            local source_url="$1"
-            local destination="$2"
-            local expected_duration="$3"
-            local expected_sha256="$4"
-            local fallback="$5"
-            local temp_file codec duration actual_sha256
-
-            temp_file="$(mktemp --suffix=.ogg)"
-
-            # Use the fresh OneDrive download URL for this build. Once it expires,
-            # fall back to the byte-verified copies persisted in patches/assets.
-            if ! curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
-              --connect-timeout 15 --max-time 45 "$source_url" --output "$temp_file"; then
-              echo "Temporary download URL unavailable; using checked-in original: $fallback"
-              cp "$fallback" "$temp_file"
-            fi
-
-            if [ "$(head -c 4 "$temp_file")" != "OggS" ]; then
-              echo "Downloaded audio is not an Ogg container: $destination"
-              exit 1
-            fi
-
-            codec="$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 "$temp_file")"
-            if [ "$codec" != "vorbis" ]; then
-              echo "Expected Vorbis audio for $destination, got: $codec"
-              exit 1
-            fi
-
-            duration="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$temp_file")"
-            actual_sha256="$(sha256sum "$temp_file" | cut -d ' ' -f1)"
-            if [ "$actual_sha256" != "$expected_sha256" ]; then
-              echo "$destination: SHA-256 mismatch: $actual_sha256"
-              exit 1
-            fi
-            python3 - "$duration" "$expected_duration" "$destination" <<'PY'
-          import sys
-          actual = float(sys.argv[1])
-          expected = float(sys.argv[2])
-          name = sys.argv[3]
-          if abs(actual - expected) > 0.05:
-              raise SystemExit(f"{name}: expected about {expected:.3f}s, got {actual:.6f}s")
-          print(f"{name}: verified duration {actual:.6f}s")
-          PY
-
-            # Decode every Ogg page; this catches CRC errors that header-only
-            # codec checks miss. Keep the source bytes unchanged.
-            ffmpeg -v error -xerror -i "$temp_file" -f null -
-            mkdir -p "$(dirname "$destination")"
-            install -m 0644 "$temp_file" "$destination"
-            rm -f "$temp_file"
+          verify_source_audio() {
+            local file="$1"
+            local expected_size="$2"
+            local expected_sha256="$3"
+            test -f "$file"
+            test "$(stat -c '%s' "$file")" = "$expected_size"
+            test "$(sha256sum "$file" | cut -d ' ' -f1)" = "$expected_sha256"
+            test "$(head -c 4 "$file")" = "OggS"
+            echo "$file: original OGG bytes verified."
           }
 
-          install_shared_ogg \
-            "https://sdmntprdenmarkeast.oaiusercontent.com/files/00000000-3e80-8210-9e33-0eafff332a47/raw?se=2026-12-10T10%3A03%3A28Z&sp=r&sv=2026-06-06&sr=b&scid=074d522b-fd77-5c0c-b279-f0c15dcd2983&skoid=d294dba5-36f7-432b-aab8-935656489847&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-10T07%3A28%3A07Z&ske=2026-12-11T07%3A28%3A07Z&sks=b&skv=2026-06-06&sig=9txJ3AfDtQa%2BPaipCtRbIi/17V3OQkKAuZXMKNv2Pvs%3D" \
-            "common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg" \
-            "2.507755" \
-            "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee" \
-            "../addon/patches/assets/time_erase_activation.ogg"
-
-          install_shared_ogg \
-            "https://sdmntprdenmarkeast.oaiusercontent.com/files/00000000-9a1c-8210-874f-039bfdb9dc6a/raw?se=2026-12-10T10%3A03%3A31Z&sp=r&sv=2026-06-06&sr=b&scid=76599dee-dcb0-595b-8247-a5e9421d5115&skoid=d294dba5-36f7-432b-aab8-935656489847&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-10T05%3A11%3A09Z&ske=2026-12-11T05%3A11%3A09Z&sks=b&skv=2026-06-06&sig=3OaEMvRMy8zRo/kvrh8zW7yQqTVIyVKBOhkR1RUTtaE%3D" \
-            "common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg" \
-            "9.473741" \
-            "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996" \
-            "../addon/patches/assets/time_erase_pvp_main.ogg"
-
-          echo "Both original user recordings passed full Vorbis decode validation."
+          verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg" "35988" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
+          verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg" "112591" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
 
       - name: Persist verified Time Erase recordings in the addon repository
         working-directory: addon

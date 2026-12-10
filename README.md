@@ -32,11 +32,13 @@ Personal modified Roundabout build for Minecraft Java 1.20.1 / Fabric. Based on 
 
 ## Audio and ability behavior
 
-- Keeps the existing custom Time Erase activation recording in Minecraft-compatible Ogg Vorbis.
+- The first original Time Erase recording starts at 3.00 s; the second starts at 11.00 s.
+- The second original recording lasts 9.473741 s; Time Erase lasts 410 ticks (20.50 s), allowing it to finish before the cut ends.
+- The local player's automatic Roundabout V-key activation copy is suppressed so it cannot overlap the two scheduled tracks; remote observers retain the normal positional activation sound.
 - Keeps the original Time Erase ending sound.
 - Keeps the existing Diavolo theme timing and stop behavior.
 - Keeps local Time Erase audio isolation, allowing activation/end sounds, the theme, and the player's own nearby King Crimson attacks while muting ordinary world sounds.
-- Keeps the established Time Erase duration and cooldown settings from the base build.
+- Keeps the established cooldown settings.
 
 ## Build and install
 

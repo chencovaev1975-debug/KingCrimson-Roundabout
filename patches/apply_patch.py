@@ -572,9 +572,24 @@ update_source_once(
 powers = root / "common/src/main/java/net/hydra/jojomod/stand/powers/PowersKingCrimson.java"
 update_source_once(
     powers,
+    """        } else if (soundChoice == TIME_ERASE) {
+            return ModSounds.TIME_ERASE_FULL_EVENT;""",
+    """        } else if (soundChoice == TIME_ERASE) {
+            // The local player uses the separately timed two-part soundtrack.
+            // Suppress Roundabout's automatic V-key copy only for that player;
+            // remote observers keep the normal positional activation sound.
+            if (self.level().isClientSide() && ClientUtil.getPlayer() == self) {
+                return null;
+            }
+            return ModSounds.TIME_ERASE_FULL_EVENT;""",
+    "suppress the stock V-key Time Erase sound for the local player only"
+)
+
+update_source_once(
+    powers,
     "return ClientNetworking.getAppropriateConfig().kingCrimsonSettings.timeEraseDuration;",
-    "return 270;",
-    "set Time Erase to 270 ticks (13.5 seconds), matching the 2.507755 s activation + 1.5 s gap + 9.473741 s second track to the nearest 20 TPS tick"
+    "return 410;",
+    "set Time Erase to 410 ticks (20.50 seconds), allowing the second track starting at 11 seconds to finish"
 )
 
 update_source_once(

@@ -69,6 +69,7 @@ jobs:
           verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg" "35988" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
           verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg" "112591" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
 
+      # X-only audio replacement; V's Time Erase resources remain independently hash-checked.
       - name: Download, install, and verify Time Skip X recording
         id: install_time_skip_x_audio
         working-directory: addon

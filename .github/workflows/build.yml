@@ -6,7 +6,7 @@ on:
     branches: [ "main", "build/**" ]
 
 permissions:
-  contents: read
+  contents: write
   actions: read
 
 jobs:
@@ -48,7 +48,6 @@ jobs:
 
       - name: Install and verify the two original Time Erase recordings
         id: install_time_erase_audio
-        continue-on-error: true
         working-directory: roundabout
         shell: bash
         run: |
@@ -60,17 +59,22 @@ jobs:
           fi
 
           install_shared_ogg() {
-            local share_url="$1"
+            local source_url="$1"
             local destination="$2"
             local expected_duration="$3"
-            local encoded_url temp_file codec duration
+            local expected_sha256="$4"
+            local fallback="$5"
+            local temp_file codec duration actual_sha256
 
-            encoded_url="$(printf '%s' "$share_url" | base64 -w 0 | tr '+/' '-_' | tr -d '=')"
             temp_file="$(mktemp --suffix=.ogg)"
 
-            curl --fail --location --retry 3 --retry-delay 2 --connect-timeout 15 --max-time 45 \
-              "https://api.onedrive.com/v1.0/shares/u!${encoded_url}/root/content" \
-              --output "$temp_file"
+            # Use the fresh OneDrive download URL for this build. Once it expires,
+            # fall back to the byte-verified copies persisted in patches/assets.
+            if ! curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
+              --connect-timeout 15 --max-time 45 "$source_url" --output "$temp_file"; then
+              echo "Temporary download URL unavailable; using checked-in original: $fallback"
+              cp "$fallback" "$temp_file"
+            fi
 
             if [ "$(head -c 4 "$temp_file")" != "OggS" ]; then
               echo "Downloaded audio is not an Ogg container: $destination"
@@ -84,6 +88,11 @@ jobs:
             fi
 
             duration="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$temp_file")"
+            actual_sha256="$(sha256sum "$temp_file" | cut -d ' ' -f1)"
+            if [ "$actual_sha256" != "$expected_sha256" ]; then
+              echo "$destination: SHA-256 mismatch: $actual_sha256"
+              exit 1
+            fi
             python3 - "$duration" "$expected_duration" "$destination" <<'PY'
           import sys
           actual = float(sys.argv[1])
@@ -103,16 +112,35 @@ jobs:
           }
 
           install_shared_ogg \
-            "https://1drv.ms/v/c/c60d1521e4d50032/IQAoU3xvH8EcQ4io3sihcfKZAdgo9qMiUDhe-uitJMgPJYo" \
+            "https://sdmntprdenmarkeast.oaiusercontent.com/files/00000000-3e80-8210-9e33-0eafff332a47/raw?se=2026-12-10T10%3A03%3A28Z&sp=r&sv=2026-06-06&sr=b&scid=074d522b-fd77-5c0c-b279-f0c15dcd2983&skoid=d294dba5-36f7-432b-aab8-935656489847&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-10T07%3A28%3A07Z&ske=2026-12-11T07%3A28%3A07Z&sks=b&skv=2026-06-06&sig=9txJ3AfDtQa%2BPaipCtRbIi/17V3OQkKAuZXMKNv2Pvs%3D" \
             "common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg" \
-            "2.507755"
+            "2.507755" \
+            "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee" \
+            "../addon/patches/assets/time_erase_activation.ogg"
 
           install_shared_ogg \
-            "https://1drv.ms/v/c/c60d1521e4d50032/IQDA_HfgZh4qRYjXijZ_D3FmATuC1f1nmfEON82U3wN25aw" \
+            "https://sdmntprdenmarkeast.oaiusercontent.com/files/00000000-9a1c-8210-874f-039bfdb9dc6a/raw?se=2026-12-10T10%3A03%3A31Z&sp=r&sv=2026-06-06&sr=b&scid=76599dee-dcb0-595b-8247-a5e9421d5115&skoid=d294dba5-36f7-432b-aab8-935656489847&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-10T05%3A11%3A09Z&ske=2026-12-11T05%3A11%3A09Z&sks=b&skv=2026-06-06&sig=3OaEMvRMy8zRo/kvrh8zW7yQqTVIyVKBOhkR1RUTtaE%3D" \
             "common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg" \
-            "9.473741"
+            "9.473741" \
+            "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996" \
+            "../addon/patches/assets/time_erase_pvp_main.ogg"
 
           echo "Both original user recordings passed full Vorbis decode validation."
+
+      - name: Persist verified Time Erase recordings in the addon repository
+        working-directory: addon
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp ../roundabout/common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg patches/assets/time_erase_activation.ogg
+          cp ../roundabout/common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg patches/assets/time_erase_pvp_main.ogg
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add patches/assets/time_erase_activation.ogg patches/assets/time_erase_pvp_main.ogg
+          if ! git diff --cached --quiet; then
+            git commit -m "Store original Time Erase audio recordings"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -143,6 +171,7 @@ jobs:
           verify_embedded_audio() {
             local asset="$1"
             local expected_duration="$2"
+            local expected_sha256="$3"
             local output="$TEMP_DIR/$(basename "$asset")"
             unzip -p "$JAR_FILE" "$asset" > "$output"
             test "$(head -c 4 "$output")" = "OggS"
@@ -151,6 +180,11 @@ jobs:
             codec="$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of default=noprint_wrappers=1:nokey=1 "$output")"
             test "$codec" = "vorbis"
             duration="$(ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "$output")"
+            actual_sha256="$(sha256sum "$output" | cut -d ' ' -f1)"
+            if [ "$actual_sha256" != "$expected_sha256" ]; then
+              echo "$asset: SHA-256 mismatch: $actual_sha256"
+              exit 1
+            fi
             python3 - "$duration" "$expected_duration" "$asset" <<'PY'
           import sys
           actual = float(sys.argv[1])
@@ -163,8 +197,8 @@ jobs:
             ffmpeg -v error -xerror -i "$output" -f null -
           }
 
-          verify_embedded_audio "assets/roundabout/sounds/time_erase_full.ogg" "2.507755"
-          verify_embedded_audio "assets/roundabout/sounds/time_erase_pvp_main.ogg" "9.473741"
+          verify_embedded_audio "assets/roundabout/sounds/time_erase_full.ogg" "2.507755" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
+          verify_embedded_audio "assets/roundabout/sounds/time_erase_pvp_main.ogg" "9.473741" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
           echo "The JAR contains both fully decodable original recordings."
 
       - name: Upload Fabric jar

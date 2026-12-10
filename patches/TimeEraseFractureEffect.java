@@ -46,10 +46,13 @@ import org.joml.Matrix4f;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 
 /**
  * Client-only Time Erase scene snapshot.
@@ -99,9 +102,9 @@ public final class TimeEraseFractureEffect {
     private static final int MAX_SMALL_FRAGMENT_COUNT = 90;
     // Wide distribution gives the oversized chunks room to remain visually separate.
     private static final int FRAGMENT_RADIUS = 13;
-    // The activation recording is 2.507755 s; start the second recording 1.50 s after it ends.
-    // The 9.473741 s second track brings the full cut to 13.481496 s (13.50 s at 20 TPS).
-    private static final long SECOND_SOUND_DELAY_NANOS = 4_007_755_102L;
+    // The supplied Time Erase recordings are played at exact cut-relative timestamps.
+    private static final int FIRST_SOUND_TICK = 60;  // 3.00 seconds
+    private static final int SECOND_SOUND_TICK = 220; // 11.00 seconds
     // Start the terrain transition at 1.50 seconds and finish it with a restrained 150 ms fade.
     private static final int WORLD_FADE_START_TICK = 23; // 1.15 s; fully hidden at about 1.30 s
     private static final long WORLD_FADE_DURATION_NANOS = 150_000_000L;
@@ -151,9 +154,12 @@ public final class TimeEraseFractureEffect {
     private static final Map<Integer, Long> FUTURE_PARTICLE_TIMES = new HashMap<>(64);
     private static final Map<Integer, PredictionSmoother> MOB_RENDER_POSITIONS = new HashMap<>(64);
     private static final long FUTURE_PARTICLE_INTERVAL_NANOS = 240_000_000L;
+    private static final Set<SoundInstance> DELAYED_BARRAGE_SOUNDS =
+            Collections.newSetFromMap(new IdentityHashMap<>());
 
     private static boolean previousAbilityActive;
     private static boolean effectActive;
+    private static boolean firstSoundPlayed;
     private static boolean secondSoundPlayed;
     private static boolean rocksCreated;
     private static boolean groundCracksCreated;
@@ -162,7 +168,6 @@ public final class TimeEraseFractureEffect {
     private static int groundCrackBuildIndex;
     private static int elapsedTicks;
     private static long worldFadeStartNanos;
-    private static long activationSoundStartNanos;
     private static ClientLevel capturedLevel;
     private static double centerX;
     private static double centerY;
@@ -196,7 +201,6 @@ public final class TimeEraseFractureEffect {
                 restoreWorldAudio();
                 effectActive = false;
                 TimeEraseTerrainChunks.reset();
-                activationSoundStartNanos = 0L;
                 BLOCKS.clear();
                 GROUND_ANCHORS.clear();
                 ROCKS.clear();
@@ -217,12 +221,14 @@ public final class TimeEraseFractureEffect {
                     worldFadeStartNanos = System.nanoTime();
                 }
 
-                // Play the second supplied recording 1.50 seconds after the activation track ends.
-                if (abilityActive && !secondSoundPlayed && activationSoundStartNanos != 0L
-                        && System.nanoTime() - activationSoundStartNanos >= SECOND_SOUND_DELAY_NANOS) {
-                    SimpleSoundInstance secondSound =
-                            SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_PVP_MAIN_EVENT, 1.0F);
-                    Minecraft.getInstance().getSoundManager().play(secondSound);
+                if (!firstSoundPlayed && elapsedTicks >= FIRST_SOUND_TICK) {
+                    Minecraft.getInstance().getSoundManager().play(
+                            SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_FULL_EVENT, 0.65F));
+                    firstSoundPlayed = true;
+                }
+                if (!secondSoundPlayed && elapsedTicks >= SECOND_SOUND_TICK) {
+                    Minecraft.getInstance().getSoundManager().play(
+                            SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_PVP_MAIN_EVENT, 1.0F));
                     secondSoundPlayed = true;
                 }
             }
@@ -252,6 +258,7 @@ public final class TimeEraseFractureEffect {
         worldFadeStartNanos = 0L;
         effectActive = true;
         // PvP base: no debris is generated or rendered; only the cosmic scene remains.
+        firstSoundPlayed = false;
         secondSoundPlayed = false;
         rocksCreated = false;
         groundCracksCreated = false;
@@ -260,15 +267,13 @@ public final class TimeEraseFractureEffect {
         FUTURE_PARTICLE_TIMES.clear();
         MOB_RENDER_POSITIONS.clear();
         muteWorldAudio();
-        // Keep the activation track on MASTER so muting the PLAYERS category cannot cut it off.
-        activationSoundStartNanos = System.nanoTime();
-        Minecraft.getInstance().getSoundManager().play(
-                SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_FULL_EVENT, 0.65F));
 
         // Eighteen client-side terrain snapshots travel with their original height and tree foliage.
     }
 
     private static void stopMainTimeEraseSound() {
+        Minecraft.getInstance().getSoundManager().stop(
+                ModSounds.TIME_ERASE_FULL_ID, SoundSource.MASTER);
         Minecraft.getInstance().getSoundManager().stop(
                 ModSounds.TIME_ERASE_PVP_MAIN_ID, SoundSource.MASTER);
     }
@@ -277,7 +282,6 @@ public final class TimeEraseFractureEffect {
         stopMainTimeEraseSound();
         restoreWorldAudio();
         TimeEraseTerrainChunks.reset();
-        activationSoundStartNanos = 0L;
         BLOCKS.clear();
         GROUND_ANCHORS.clear();
         ROCKS.clear();
@@ -291,7 +295,9 @@ public final class TimeEraseFractureEffect {
         capturedLevel = null;
         previousAbilityActive = false;
         effectActive = false;
+        firstSoundPlayed = false;
         secondSoundPlayed = false;
+        DELAYED_BARRAGE_SOUNDS.clear();
         rocksCreated = false;
         groundCracksCreated = false;
         groundCrackBuildIndex = 0;
@@ -361,9 +367,9 @@ public final class TimeEraseFractureEffect {
         float envelope = getCameraShakeEnvelope(partialTick);
         if (envelope <= 0.0F) return Vec3.ZERO;
 
-        double time = Math.max(0.0D, elapsedTicks + partialTick - 26.0D) / 20.0D;
-        // Gentle vertical-only shake: no lateral drift and no camera rotation.
-        double y = Math.sin(time * 22.0D + 0.8D) * 0.010D * envelope;
+        double time = Math.max(0.0D, elapsedTicks + partialTick - 23.0D) / 20.0D;
+        // Small vertical-only movement, synchronized to the terrain slabs' flight.
+        double y = Math.sin(time * 18.0D + 0.8D) * 0.0075D * envelope;
         return new Vec3(0.0D, y, 0.0D);
     }
 
@@ -378,11 +384,12 @@ public final class TimeEraseFractureEffect {
 
     private static float getCameraShakeEnvelope(float partialTick) {
         if (!effectActive) return 0.0F;
-        float age = elapsedTicks + partialTick - 26.0F;
-        if (age < 0.0F || age >= 34.0F) return 0.0F;
+        // The captured terrain slabs travel from tick 23 through tick 43.
+        float age = elapsedTicks + partialTick - 23.0F;
+        if (age < 0.0F || age >= 20.0F) return 0.0F;
 
-        float fadeIn = smoothstep01(age / 2.0F);
-        float fadeOut = 1.0F - smoothstep01((age - 22.0F) / 12.0F);
+        float fadeIn = smoothstep01(age / 3.0F);
+        float fadeOut = 1.0F - smoothstep01((age - 15.0F) / 5.0F);
         return fadeIn * fadeOut;
     }
 
@@ -433,6 +440,20 @@ public final class TimeEraseFractureEffect {
         return worldAudioMuted;
     }
 
+    public static boolean isKingCrimsonBarrageSound(SoundInstance sound) {
+        return sound != null && sound.getLocation().equals(ModSounds.KING_CRIMSON_BARRAGE_ID);
+    }
+
+    public static void markBarrageSoundDelayed(SoundInstance sound) {
+        if (isKingCrimsonBarrageSound(sound)) {
+            DELAYED_BARRAGE_SOUNDS.add(sound);
+        }
+    }
+
+    public static boolean consumeBarrageSoundDelay(SoundInstance sound) {
+        return DELAYED_BARRAGE_SOUNDS.remove(sound);
+    }
+
     /**
      * The allowlist is intentionally narrow: only activation, end, Diavolo's
      * theme and King Crimson's own nearby punch/barrage sounds remain audible.
@@ -451,7 +472,8 @@ public final class TimeEraseFractureEffect {
         String path = id.getPath();
         boolean kingCrimsonCombat =
                 "roundabout".equals(namespace)
-                        && (path.equals("king_crimson_punch")
+                        && (path.equals("king_crimson_barrage")
+                        || path.equals("king_crimson_punch")
                         || path.startsWith("king_crimson_punch_")
                         || path.equals("punch_sfx1")
                         || path.equals("punch_sfx2")

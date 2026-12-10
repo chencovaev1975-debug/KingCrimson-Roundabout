@@ -467,12 +467,19 @@ update_source_once(
     """    public void roundabout$play(SoundInstance $$0, CallbackInfo ci) {
         if (Minecraft.getInstance().player != null){""",
     """    public void roundabout$play(SoundInstance $$0, CallbackInfo ci) {
-        SoundInstance routed = TimeEraseFractureEffect.routeTimeEraseSound($$0);
+        SoundInstance routed = TimeEraseFractureEffect.routeTimeEraseSound($0);
         if (routed == null) {
             ci.cancel();
             return;
         }
-        if (routed != $$0) {
+        if (TimeEraseFractureEffect.isKingCrimsonBarrageSound(routed)
+                && !TimeEraseFractureEffect.consumeBarrageSoundDelay(routed)) {
+            TimeEraseFractureEffect.markBarrageSoundDelayed(routed);
+            ci.cancel();
+            Minecraft.getInstance().getSoundManager().playDelayed(routed, 4);
+            return;
+        }
+        if (routed != $0) {
             ci.cancel();
             Minecraft.getInstance().getSoundManager().play(routed);
             return;
@@ -787,4 +794,4 @@ sound_data = json.loads(sounds_json.read_text(encoding="utf-8"))
 sound_data["king_crimson_barrage"] = {"sounds": ["roundabout:king_crimson_barrage"]}
 sounds_json.write_text(json.dumps(sound_data, indent=2) + "\n", encoding="utf-8")
 
-print("Applied the PvP cosmic-only base and the 23.7-second two-track audio sequence.")
+print("Applied the PvP cosmic-only base, 3s/11s Time Erase audio cues, and delayed King Crimson barrage audio.")

@@ -69,6 +69,23 @@ jobs:
           verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg" "35988" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
           verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg" "112591" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
 
+      - name: Download, install, and verify Time Skip X recording
+        id: install_time_skip_x_audio
+        working-directory: addon
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p patches/assets
+          curl --fail --location --retry 3 --silent --show-error \\
+            'https://api.onedrive.com/v1.0/shares/u!aHR0cHM6Ly8xZHJ2Lm1zL3YvYy9jNjBkMTUyMWU0ZDUwMDMyL0lRRHlyeW43U2dsNlJMSFhTTWdobFV5MUFhNXZzSWpMbUc1bVBCWGUzTVl0Qm9V/root/content' \\
+            --output patches/assets/time_skip_x.ogg
+          test "$(stat -c '%s' patches/assets/time_skip_x.ogg)" = "21420"
+          test "$(sha256sum patches/assets/time_skip_x.ogg | cut -d ' ' -f1)" = "ccb0fa89d4e3c3453a9e24cf8fd720810def71b1af6804f8d10fd63d120dbaf5"
+          test "$(head -c 4 patches/assets/time_skip_x.ogg)" = "OggS"
+          install -m 0644 patches/assets/time_skip_x.ogg ../roundabout/common/src/main/resources/assets/roundabout/sounds/skip_time_1.ogg
+          install -m 0644 patches/assets/time_skip_x.ogg ../roundabout/common/src/main/resources/assets/roundabout/sounds/skip_time_2.ogg
+          echo "Both Time Skip X event recordings match the supplied OGG exactly."
+
       - name: Persist verified Time Erase recordings in the addon repository
         working-directory: addon
         shell: bash
@@ -78,9 +95,9 @@ jobs:
           cp ../roundabout/common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg patches/assets/time_erase_pvp_main.ogg
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add patches/assets/king_crimson_barrage.ogg patches/assets/time_erase_activation.ogg patches/assets/time_erase_pvp_main.ogg
+          git add patches/assets/king_crimson_barrage.ogg patches/assets/time_erase_activation.ogg patches/assets/time_erase_pvp_main.ogg patches/assets/time_skip_x.ogg
           if ! git diff --cached --quiet; then
-            git commit -m "Store original Time Erase audio recordings"
+            git commit -m "Store original Time Skip X audio recording"
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
 
@@ -100,7 +117,7 @@ jobs:
         run: find roundabout -type f -path "*/build/libs/*" -print
 
       - name: Verify recordings inside the built mod JAR
-        if: steps.install_time_erase_audio.outcome == 'success'
+        if: steps.install_time_erase_audio.outcome == 'success' && steps.install_time_skip_x_audio.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail
@@ -133,7 +150,9 @@ jobs:
           verify_embedded_audio "assets/roundabout/sounds/king_crimson_barrage.ogg" "48786" "cc863718fde8ee7c2ac6e3279fd17b28a4c3eaf83a519396ef7ff4867da88948"
           verify_embedded_audio "assets/roundabout/sounds/time_erase_full.ogg" "35988" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
           verify_embedded_audio "assets/roundabout/sounds/time_erase_pvp_main.ogg" "112591" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
-          echo "The JAR contains the exact three original OGG recordings."
+          verify_embedded_audio "assets/roundabout/sounds/skip_time_1.ogg" "21420" "ccb0fa89d4e3c3453a9e24cf8fd720810def71b1af6804f8d10fd63d120dbaf5"
+          verify_embedded_audio "assets/roundabout/sounds/skip_time_2.ogg" "21420" "ccb0fa89d4e3c3453a9e24cf8fd720810def71b1af6804f8d10fd63d120dbaf5"
+          echo "The JAR contains the original V recordings and the exact X recording."
 
       - name: Upload Fabric jar
         uses: actions/upload-artifact@v4

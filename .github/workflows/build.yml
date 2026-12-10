@@ -25,20 +25,34 @@ jobs:
           ref: 16ae85aa2338269192923418ad42930215a74f0c
           path: roundabout
 
-      - name: Download and verify the original King Crimson barrage recording
+      - name: Download the last verified build artifact
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: KingCrimson-Roundabout-Fabric-1.20.1
+          run-id: 48363298803
+          repository: ${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: previous-build
+
+      - name: Restore and verify the original King Crimson barrage recording
         working-directory: addon
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p patches/assets
-          curl --fail --silent --show-error --location --retry 2 --retry-delay 2 \
-            --connect-timeout 15 --max-time 60 \
-            'https://sdmntprdenmarkeast.oaiusercontent.com/files/00000000-22e4-8210-a27f-b710533a5874/raw?se=2026-12-09T17%3A39%3A23Z&sp=r&sv=2026-06-06&sr=b&scid=ea993005-b379-54d5-b75b-fcd8dc2275d3&skoid=d294dba5-36f7-432b-aab8-935656489847&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-09T11%3A52%3A28Z&ske=2026-12-10T11%3A52%3A28Z&sks=b&skv=2026-06-06&sig=hn3jtjRgwKCUVTLMNt7H3AfQQtXx%2BJB/hxY1UrYU8yA%3D' \
-            --output patches/assets/king_crimson_barrage.ogg
+          jar_file=""
+          if [ -d ../previous-build ]; then
+            jar_file="$(find ../previous-build -type f -name '*.jar' ! -name '*sources*' ! -name '*javadoc*' | head -n 1 || true)"
+          fi
+          if [ -n "$jar_file" ]; then
+            unzip -p "$jar_file" assets/roundabout/sounds/king_crimson_barrage.ogg > patches/assets/king_crimson_barrage.ogg
+          fi
+          test -f patches/assets/king_crimson_barrage.ogg
           test "$(stat -c '%s' patches/assets/king_crimson_barrage.ogg)" = "48786"
           test "$(sha256sum patches/assets/king_crimson_barrage.ogg | cut -d ' ' -f1)" = "cc863718fde8ee7c2ac6e3279fd17b28a4c3eaf83a519396ef7ff4867da88948"
           test "$(head -c 4 patches/assets/king_crimson_barrage.ogg)" = "OggS"
-          echo "Original King Crimson barrage recording downloaded unchanged and verified."
+          echo "Original King Crimson barrage recording verified from the last successful JAR."
           
       - name: Apply King Crimson visual patch
         working-directory: roundabout
@@ -136,7 +150,7 @@ jobs:
           cp ../roundabout/common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg patches/assets/time_erase_pvp_main.ogg
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add patches/assets/time_erase_activation.ogg patches/assets/time_erase_pvp_main.ogg
+          git add patches/assets/king_crimson_barrage.ogg patches/assets/time_erase_activation.ogg patches/assets/time_erase_pvp_main.ogg
           if ! git diff --cached --quiet; then
             git commit -m "Store original Time Erase audio recordings"
             git push origin "HEAD:${GITHUB_REF_NAME}"
@@ -162,6 +176,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if ! command -v ffmpeg >/dev/null 2>&1 || ! command -v ffprobe >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
           JAR_FILE="$(find roundabout/fabric/build/libs -maxdepth 1 -type f -name '*.jar' \
             ! -name '*sources*' ! -name '*javadoc*' | head -n 1)"
           test -n "$JAR_FILE"
@@ -197,6 +215,7 @@ jobs:
             ffmpeg -v error -xerror -i "$output" -f null -
           }
 
+          verify_embedded_audio "assets/roundabout/sounds/king_crimson_barrage.ogg" "3.715193" "cc863718fde8ee7c2ac6e3279fd17b28a4c3eaf83a519396ef7ff4867da88948"
           verify_embedded_audio "assets/roundabout/sounds/time_erase_full.ogg" "2.507755" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
           verify_embedded_audio "assets/roundabout/sounds/time_erase_pvp_main.ogg" "9.473741" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
           echo "The JAR contains both fully decodable original recordings."

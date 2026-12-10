@@ -466,8 +466,8 @@ update_source_once(
     sound_manager_mixin,
     """    public void roundabout$play(SoundInstance $$0, CallbackInfo ci) {
         if (Minecraft.getInstance().player != null){""",
-    """    public void roundabout$play(SoundInstance $$0, CallbackInfo ci) {
-        SoundInstance routed = TimeEraseFractureEffect.routeTimeEraseSound($0);
+    """    public void roundabout$play(SoundInstance sound, CallbackInfo ci) {
+        SoundInstance routed = TimeEraseFractureEffect.routeTimeEraseSound(sound);
         if (routed == null) {
             ci.cancel();
             return;
@@ -479,7 +479,7 @@ update_source_once(
             Minecraft.getInstance().getSoundManager().playDelayed(routed, 4);
             return;
         }
-        if (routed != $0) {
+        if (routed != sound) {
             ci.cancel();
             Minecraft.getInstance().getSoundManager().play(routed);
             return;

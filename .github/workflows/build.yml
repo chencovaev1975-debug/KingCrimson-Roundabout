@@ -78,7 +78,7 @@ jobs:
           set -euo pipefail
           mkdir -p patches/assets
           curl --fail --location --retry 3 --silent --show-error \
-            'https://api.onedrive.com/v1.0/shares/u!aHR0cHM6Ly8xZHJ2Lm1zL3YvYy9jNjBkMTUyMWU0ZDUwMDMyL0lRRHlyeW43U2dsNlJMSFhTTWdobFV5MUFhNXZzSWpMbUc1bVBCWGUzTVl0Qm9V/root/content' \
+            'https://api.onedrive.com/v1.0/shares/u!aHR0cHM6Ly8xZHJ2Lm1zL3YvYy9jNjBkMTUyMWU0ZDUwMDMyL0lRRHlyeW43U2dsNlJMSFhTTWdobFV5MUFhNXZzSWpMbUc1bVBCWGUzTVl0Qm9V/driveItem/content' \
             --output patches/assets/time_skip_x.ogg
           test "$(stat -c '%s' patches/assets/time_skip_x.ogg)" = "21420"
           test "$(sha256sum patches/assets/time_skip_x.ogg | cut -d ' ' -f1)" = "ccb0fa89d4e3c3453a9e24cf8fd720810def71b1af6804f8d10fd63d120dbaf5"

@@ -588,8 +588,8 @@ update_source_once(
 update_source_once(
     powers,
     "return ClientNetworking.getAppropriateConfig().kingCrimsonSettings.timeEraseDuration;",
-    "return 410;",
-    "set Time Erase to 410 ticks (20.50 seconds), allowing the second track starting at 11 seconds to finish"
+    "return 260;",
+    "set Time Erase to 260 ticks (13.00 seconds), matching 2.507755 s first track + 1.0 s pause + 9.473741 s second track (12.981496 s total)"
 )
 
 update_source_once(

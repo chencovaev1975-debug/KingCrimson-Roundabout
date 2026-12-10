@@ -102,9 +102,9 @@ public final class TimeEraseFractureEffect {
     private static final int MAX_SMALL_FRAGMENT_COUNT = 90;
     // Wide distribution gives the oversized chunks room to remain visually separate.
     private static final int FRAGMENT_RADIUS = 13;
-    // The supplied Time Erase recordings are played at exact cut-relative timestamps.
-    private static final int FIRST_SOUND_TICK = 60;  // 3.00 seconds
-    private static final int SECOND_SOUND_TICK = 220; // 11.00 seconds
+    // First track starts immediately on activation. The second starts after
+    // 2.507755 s of audio plus a 1.0 s pause; tick 70 is the nearest safe 20 TPS cue.
+    private static final int SECOND_SOUND_TICK = 70; // 3.50 seconds
     // Start the terrain transition at 1.50 seconds and finish it with a restrained 150 ms fade.
     private static final int WORLD_FADE_START_TICK = 23; // 1.15 s; fully hidden at about 1.30 s
     private static final long WORLD_FADE_DURATION_NANOS = 150_000_000L;
@@ -159,7 +159,6 @@ public final class TimeEraseFractureEffect {
 
     private static boolean previousAbilityActive;
     private static boolean effectActive;
-    private static boolean firstSoundPlayed;
     private static boolean secondSoundPlayed;
     private static boolean rocksCreated;
     private static boolean groundCracksCreated;
@@ -221,11 +220,6 @@ public final class TimeEraseFractureEffect {
                     worldFadeStartNanos = System.nanoTime();
                 }
 
-                if (!firstSoundPlayed && elapsedTicks >= FIRST_SOUND_TICK) {
-                    Minecraft.getInstance().getSoundManager().play(
-                            SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_FULL_EVENT, 0.65F));
-                    firstSoundPlayed = true;
-                }
                 if (!secondSoundPlayed && elapsedTicks >= SECOND_SOUND_TICK) {
                     Minecraft.getInstance().getSoundManager().play(
                             SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_PVP_MAIN_EVENT, 1.0F));
@@ -258,7 +252,6 @@ public final class TimeEraseFractureEffect {
         worldFadeStartNanos = 0L;
         effectActive = true;
         // PvP base: no debris is generated or rendered; only the cosmic scene remains.
-        firstSoundPlayed = false;
         secondSoundPlayed = false;
         rocksCreated = false;
         groundCracksCreated = false;
@@ -267,6 +260,9 @@ public final class TimeEraseFractureEffect {
         FUTURE_PARTICLE_TIMES.clear();
         MOB_RENDER_POSITIONS.clear();
         muteWorldAudio();
+        // Start the first original recording immediately on Time Erase activation.
+        Minecraft.getInstance().getSoundManager().play(
+                SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_FULL_EVENT, 0.65F));
 
         // Eighteen client-side terrain snapshots travel with their original height and tree foliage.
     }

@@ -32,8 +32,9 @@ Personal modified Roundabout build for Minecraft Java 1.20.1 / Fabric. Based on 
 
 ## Audio and ability behavior
 
-- The first original Time Erase recording starts at 3.00 s; the second starts at 11.00 s.
-- The second original recording lasts 9.473741 s; Time Erase lasts 410 ticks (20.50 s), allowing it to finish before the cut ends.
+- The first original Time Erase recording starts immediately when V activates the ability (2.507755 s).
+- After it ends, the second original recording starts after a 1.0 s pause (about 3.50 s after activation); its duration is 9.473741 s.
+- Time Erase lasts 260 ticks (13.00 s), matching the combined 12.981496 s audio sequence to the nearest 20 TPS tick.
 - The local player's automatic Roundabout V-key activation copy is suppressed so it cannot overlap the two scheduled tracks; remote observers retain the normal positional activation sound.
 - Keeps the original Time Erase ending sound.
 - Keeps the existing Diavolo theme timing and stop behavior.

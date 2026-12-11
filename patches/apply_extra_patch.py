@@ -55,7 +55,7 @@ sounds_json = root / "common/src/main/resources/assets/roundabout/sounds.json"
 sound_data = json.loads(sounds_json.read_text(encoding="utf-8"))
 if "time_erase_full" not in sound_data:
     raise SystemExit("Time Erase volume: sounds.json has no time_erase_full event")
-sound_data["time_erase_full"]["volume"] = 1.5
+sound_data["time_erase_full"]["volume"] = 2.0
 sounds_json.write_text(json.dumps(sound_data, indent=2) + "\n", encoding="utf-8")
 
 # A delayed barrage callback may arrive after input release. Cancel it before

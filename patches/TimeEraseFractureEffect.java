@@ -368,29 +368,39 @@ public final class TimeEraseFractureEffect {
         float envelope = getCameraShakeEnvelope(partialTick);
         if (envelope <= 0.0F) return Vec3.ZERO;
 
+        // The 20-tick window is the same interval in which the terrain slabs fly.
+        // Small, quick offsets on all three axes give a visible rumble without
+        // making the player lose control of the view.
         double time = Math.max(0.0D, elapsedTicks + partialTick - 23.0D) / 20.0D;
-        // Small vertical-only movement, synchronized to the terrain slabs' flight.
-        double y = Math.sin(time * 18.0D + 0.8D) * 0.0075D * envelope;
-        return new Vec3(0.0D, y, 0.0D);
+        double x = Math.sin(time * 31.0D + 0.35D) * 0.018D * envelope;
+        double y = Math.sin(time * 43.0D + 1.10D) * 0.025D * envelope;
+        double z = Math.sin(time * 27.0D + 2.05D) * 0.014D * envelope;
+        return new Vec3(x, y, z);
     }
 
     public static float getCameraShakeYaw(float partialTick) {
-        // Do not rotate the view: only the world image moves, not the held hand.
-        return 0.0F;
+        if (!effectActive) return 0.0F;
+        double time = Math.max(0.0D, elapsedTicks + partialTick - 23.0D) / 20.0D;
+        return (float) (Math.sin(time * 30.0D + 0.60D)
+                * 0.45D * getCameraShakeEnvelope(partialTick));
     }
 
     public static float getCameraShakePitch(float partialTick) {
-        return 0.0F;
+        if (!effectActive) return 0.0F;
+        double time = Math.max(0.0D, elapsedTicks + partialTick - 23.0D) / 20.0D;
+        return (float) (Math.sin(time * 37.0D + 1.70D)
+                * 0.35D * getCameraShakeEnvelope(partialTick));
     }
 
     private static float getCameraShakeEnvelope(float partialTick) {
         if (!effectActive) return 0.0F;
-        // The captured terrain slabs travel from tick 23 through tick 43.
+        // Start on the exact terrain departure frame (tick 23), fade in quickly,
+        // and settle during the last part of the one-second debris flight.
         float age = elapsedTicks + partialTick - 23.0F;
         if (age < 0.0F || age >= 20.0F) return 0.0F;
 
-        float fadeIn = smoothstep01(age / 3.0F);
-        float fadeOut = 1.0F - smoothstep01((age - 15.0F) / 5.0F);
+        float fadeIn = smoothstep01(age / 2.0F);
+        float fadeOut = 1.0F - smoothstep01((age - 16.0F) / 4.0F);
         return fadeIn * fadeOut;
     }
 

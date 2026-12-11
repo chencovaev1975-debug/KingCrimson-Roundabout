@@ -172,14 +172,17 @@ public final class TimeEraseTerrainChunks {
         double distance = Math.sqrt(dx * dx + dz * dz);
         if (distance < 0.001D) return null;
 
-        // Keep each captured terrain slab level; only its horizontal heading varies.
+        // Each slab gets a small, distinct 3D tilt while it starts flying.
+        // Keep the angles restrained so patches remain readable as terrain pieces.
         float yawTurn = (random.nextFloat() - 0.5F) * 8.0F;
+        float pitchTurn = (random.nextFloat() - 0.5F) * 6.0F;
+        float rollTurn = (random.nextFloat() - 0.5F) * 6.0F;
         float travel = 2.8F + random.nextFloat() * 1.4F;
         float startYaw = (random.nextFloat() - 0.5F) * 12.0F;
 
         return new TerrainChunk(originX, originY, originZ,
                 (float) (dx / distance), (float) (dz / distance),
-                travel, startYaw, yawTurn,
+                travel, startYaw, yawTurn, pitchTurn, rollTurn,
                 seed, captured);
     }
 
@@ -306,9 +309,10 @@ public final class TimeEraseTerrainChunks {
         for (TerrainChunk chunk : CHUNKS) {
             double moveX = chunk.directionX * chunk.travel * departure;
             double moveZ = chunk.directionZ * chunk.travel * departure;
-            // No vertical lift, bobbing or pitch: captured blocks stay at their
-            // sampled ground height while the whole patch slides away horizontally.
+            // Keep the patch grounded but let each slab lean subtly as it departs.
             double moveY = 0.0D;
+            float pitch = chunk.pitchTurn * departure;
+            float roll = chunk.rollTurn * departure;
 
             poseStack.pushPose();
             try {
@@ -317,11 +321,13 @@ public final class TimeEraseTerrainChunks {
                         chunk.originY + moveY - cameraPosition.y,
                         chunk.originZ + moveZ - cameraPosition.z
                 );
-                // Rotate only around the vertical axis. The terrain slab stays level
-                // and does not tilt or rise out of the ground as it moves away.
+                // Rotate around the patch's central block so its edges lift only
+                // a little, giving the departing terrain a natural 3D slab tilt.
                 poseStack.translate(0.5D, 0.0D, 0.5D);
                 poseStack.mulPose(Axis.YP.rotationDegrees(
                         chunk.startYaw + chunk.yawTurn * departure));
+                poseStack.mulPose(Axis.XP.rotationDegrees(pitch));
+                poseStack.mulPose(Axis.ZP.rotationDegrees(roll));
                 poseStack.translate(-0.5D, 0.0D, -0.5D);
 
                 for (ChunkBlock block : chunk.blocks) {
@@ -455,12 +461,14 @@ public final class TimeEraseTerrainChunks {
         final float directionX, directionZ;
         final float travel;
         final float startYaw, yawTurn;
+        final float pitchTurn, rollTurn;
         final long seed;
         final List<ChunkBlock> blocks;
 
         TerrainChunk(int originX, int originY, int originZ,
                      float directionX, float directionZ,
                      float travel, float startYaw, float yawTurn,
+                     float pitchTurn, float rollTurn,
                      long seed, List<ChunkBlock> blocks) {
             this.originX = originX;
             this.originY = originY;
@@ -470,6 +478,8 @@ public final class TimeEraseTerrainChunks {
             this.travel = travel;
             this.startYaw = startYaw;
             this.yawTurn = yawTurn;
+            this.pitchTurn = pitchTurn;
+            this.rollTurn = rollTurn;
             this.seed = seed;
             this.blocks = blocks;
         }

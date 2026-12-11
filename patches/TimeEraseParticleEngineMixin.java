@@ -19,6 +19,6 @@ public abstract class TimeEraseParticleEngineMixin {
                                                     MultiBufferSource.BufferSource buffer,
                                                     LightTexture lightTexture,
                                                     Camera camera, float partialTick, CallbackInfo ci) {
-        if (TimeEraseFractureEffect.shouldHideWorldObjects()) ci.cancel();
+        if (TimeEraseFractureEffect.isTimeEraseAuraActive()) ci.cancel();
     }
 }

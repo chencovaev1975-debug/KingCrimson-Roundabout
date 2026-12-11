@@ -187,6 +187,7 @@ public final class TimeEraseTerrainChunks {
         return !state.isAir()
                 && state.getFluidState().isEmpty()
                 && state.getRenderShape() == RenderShape.MODEL
+                && state.getBlock() != net.minecraft.world.level.block.Blocks.NETHER_SPROUTS
                 && (state.getBlock() instanceof BushBlock
                 || state.is(BlockTags.FLOWERS)
                 || state.is(BlockTags.CROPS)

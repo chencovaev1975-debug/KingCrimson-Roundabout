@@ -372,9 +372,9 @@ public final class TimeEraseFractureEffect {
         // Small, quick offsets on all three axes give a visible rumble without
         // making the player lose control of the view.
         double time = Math.max(0.0D, elapsedTicks + partialTick - 23.0D) / 20.0D;
-        double x = Math.sin(time * 31.0D + 0.35D) * 0.018D * envelope;
-        double y = Math.sin(time * 43.0D + 1.10D) * 0.025D * envelope;
-        double z = Math.sin(time * 27.0D + 2.05D) * 0.014D * envelope;
+        double x = Math.sin(time * 31.0D + 0.35D) * 0.0144D * envelope;
+        double y = Math.sin(time * 43.0D + 1.10D) * 0.020D * envelope;
+        double z = Math.sin(time * 27.0D + 2.05D) * 0.0112D * envelope;
         return new Vec3(x, y, z);
     }
 
@@ -382,14 +382,14 @@ public final class TimeEraseFractureEffect {
         if (!effectActive) return 0.0F;
         double time = Math.max(0.0D, elapsedTicks + partialTick - 23.0D) / 20.0D;
         return (float) (Math.sin(time * 30.0D + 0.60D)
-                * 0.45D * getCameraShakeEnvelope(partialTick));
+                * 0.36D * getCameraShakeEnvelope(partialTick));
     }
 
     public static float getCameraShakePitch(float partialTick) {
         if (!effectActive) return 0.0F;
         double time = Math.max(0.0D, elapsedTicks + partialTick - 23.0D) / 20.0D;
         return (float) (Math.sin(time * 37.0D + 1.70D)
-                * 0.35D * getCameraShakeEnvelope(partialTick));
+                * 0.28D * getCameraShakeEnvelope(partialTick));
     }
 
     private static float getCameraShakeEnvelope(float partialTick) {

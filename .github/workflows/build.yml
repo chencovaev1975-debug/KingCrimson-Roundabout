@@ -41,6 +41,7 @@ jobs:
         run: |
           cp ../addon/README.md README-addon.md
           python3 ../addon/patches/apply_patch.py
+          python3 ../addon/patches/apply_extra_patch.py
 
       - name: Install and verify the two original Time Erase recordings
         id: install_time_erase_audio
@@ -70,22 +71,20 @@ jobs:
           verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg" "112591" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
 
       # X-only audio replacement; V's Time Erase resources remain independently hash-checked.
-      - name: Download, install, and verify Time Skip X recording
+      - name: Install and verify Time Skip X recording only
         id: install_time_skip_x_audio
         working-directory: addon
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p patches/assets
-          curl --fail --location --retry 3 --silent --show-error \
-            'https://api.onedrive.com/v1.0/shares/u!aHR0cHM6Ly8xZHJ2Lm1zL3YvYy9jNjBkMTUyMWU0ZDUwMDMyL0lRRHlyeW43U2dsNlJMSFhTTWdobFV5MUFYdzdGN202bFRxRGx5cjVIZ2xCWnJJ/driveItem/content' \
-            --output patches/assets/time_skip_x.ogg
+          test -f patches/assets/time_skip_x.ogg
           test "$(stat -c '%s' patches/assets/time_skip_x.ogg)" = "21420"
           test "$(sha256sum patches/assets/time_skip_x.ogg | cut -d ' ' -f1)" = "ccb0fa89d4e3c3453a9e24cf8fd720810def71b1af6804f8d10fd63d120dbaf5"
           test "$(head -c 4 patches/assets/time_skip_x.ogg)" = "OggS"
+          cp ../roundabout/common/src/main/resources/assets/roundabout/sounds/skip_time_2.ogg "$RUNNER_TEMP/skip_time_2.original.ogg"
           install -m 0644 patches/assets/time_skip_x.ogg ../roundabout/common/src/main/resources/assets/roundabout/sounds/skip_time_1.ogg
-          install -m 0644 patches/assets/time_skip_x.ogg ../roundabout/common/src/main/resources/assets/roundabout/sounds/skip_time_2.ogg
-          echo "Both Time Skip X event recordings match the supplied OGG exactly."
+          cmp "$RUNNER_TEMP/skip_time_2.original.ogg" ../roundabout/common/src/main/resources/assets/roundabout/sounds/skip_time_2.ogg
+          echo "Only normal Time Skip X was replaced; Epitaph + X remains byte-for-byte stock."
 
       - name: Persist verified Time Erase recordings in the addon repository
         working-directory: addon
@@ -152,8 +151,9 @@ jobs:
           verify_embedded_audio "assets/roundabout/sounds/time_erase_full.ogg" "35988" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
           verify_embedded_audio "assets/roundabout/sounds/time_erase_pvp_main.ogg" "112591" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
           verify_embedded_audio "assets/roundabout/sounds/skip_time_1.ogg" "21420" "ccb0fa89d4e3c3453a9e24cf8fd720810def71b1af6804f8d10fd63d120dbaf5"
-          verify_embedded_audio "assets/roundabout/sounds/skip_time_2.ogg" "21420" "ccb0fa89d4e3c3453a9e24cf8fd720810def71b1af6804f8d10fd63d120dbaf5"
-          echo "The JAR contains the original V recordings and the exact X recording."
+          unzip -p "$JAR_FILE" "assets/roundabout/sounds/skip_time_2.ogg" > "$TEMP_DIR/skip_time_2.ogg"
+          cmp "$RUNNER_TEMP/skip_time_2.original.ogg" "$TEMP_DIR/skip_time_2.ogg"
+          echo "Time Skip X has the supplied audio; Epitaph + X is unchanged from upstream."
 
       - name: Upload Fabric jar
         uses: actions/upload-artifact@v4

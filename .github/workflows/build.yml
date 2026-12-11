@@ -73,6 +73,7 @@ jobs:
       # X-only audio replacement; V's Time Erase resources remain independently hash-checked.
       - name: Install and verify Time Skip X recording only
         id: install_time_skip_x_audio
+        if: hashFiles('addon/patches/assets/time_skip_x.ogg') != ''
         working-directory: addon
         shell: bash
         run: |
@@ -95,7 +96,10 @@ jobs:
           cp ../roundabout/common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg patches/assets/time_erase_pvp_main.ogg
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add patches/assets/king_crimson_barrage.ogg patches/assets/time_erase_activation.ogg patches/assets/time_erase_pvp_main.ogg patches/assets/time_skip_x.ogg
+          git add patches/assets/king_crimson_barrage.ogg patches/assets/time_erase_activation.ogg patches/assets/time_erase_pvp_main.ogg
+          if [ -f patches/assets/time_skip_x.ogg ]; then
+            git add patches/assets/time_skip_x.ogg
+          fi
           if ! git diff --cached --quiet; then
             git commit -m "Store original Time Skip X audio recording"
             git push origin "HEAD:${GITHUB_REF_NAME}"

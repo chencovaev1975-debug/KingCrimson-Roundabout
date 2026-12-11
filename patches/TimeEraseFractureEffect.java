@@ -156,6 +156,12 @@ public final class TimeEraseFractureEffect {
     private static final long FUTURE_PARTICLE_INTERVAL_NANOS = 240_000_000L;
     private static final Set<SoundInstance> DELAYED_BARRAGE_SOUNDS =
             Collections.newSetFromMap(new IdentityHashMap<>());
+    // Track only the sound instance emitted at the local player's block position.
+    // Releasing this player's input must not stop another player's nearby sound.
+    private static final Set<SoundInstance> LOCAL_BARRAGE_SOUNDS =
+            Collections.newSetFromMap(new IdentityHashMap<>());
+    // A delayed callback can arrive after the player releases the attack input.
+    private static final Map<SoundInstance, Long> CANCELLED_BARRAGE_SOUNDS = new IdentityHashMap<>();
 
     private static boolean previousAbilityActive;
     private static boolean effectActive;
@@ -411,6 +417,11 @@ public final class TimeEraseFractureEffect {
         if (entity instanceof AbstractFish) return true;
         if (!(entity instanceof net.minecraft.world.entity.Mob)) return false;
 
+        // During the cut, render ordinary mobs only within 30 blocks of the
+        // local player. Players and stand entities are not affected.
+        LocalPlayer viewer = Minecraft.getInstance().player;
+        if (viewer != null && entity.distanceToSqr(viewer) > 900.0D) return true;
+
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return false;
 
@@ -441,12 +452,46 @@ public final class TimeEraseFractureEffect {
 
     public static void markBarrageSoundDelayed(SoundInstance sound) {
         if (isKingCrimsonBarrageSound(sound)) {
+            pruneCancelledBarrageSounds();
             DELAYED_BARRAGE_SOUNDS.add(sound);
+            LocalPlayer player = Minecraft.getInstance().player;
+            if (player != null) {
+                BlockPos soundPos = BlockPos.containing(sound.getX(), sound.getY(), sound.getZ());
+                if (soundPos.equals(player.blockPosition())) {
+                    LOCAL_BARRAGE_SOUNDS.add(sound);
+                }
+            }
         }
     }
 
     public static boolean consumeBarrageSoundDelay(SoundInstance sound) {
         return DELAYED_BARRAGE_SOUNDS.remove(sound);
+    }
+
+    /** Stops only the barrage recording emitted by this client's player input. */
+    public static void stopLocalKingCrimsonBarrageSound() {
+        if (LOCAL_BARRAGE_SOUNDS.isEmpty()) return;
+
+        long expiry = System.nanoTime() + 1_000_000_000L;
+        SoundManager soundManager = Minecraft.getInstance().getSoundManager();
+        for (SoundInstance sound : new ArrayList<>(LOCAL_BARRAGE_SOUNDS)) {
+            if (DELAYED_BARRAGE_SOUNDS.remove(sound)) {
+                CANCELLED_BARRAGE_SOUNDS.put(sound, expiry);
+            }
+            soundManager.stop(sound);
+        }
+        LOCAL_BARRAGE_SOUNDS.clear();
+    }
+
+    public static boolean consumeCancelledBarrageSound(SoundInstance sound) {
+        if (sound == null) return false;
+        pruneCancelledBarrageSounds();
+        return CANCELLED_BARRAGE_SOUNDS.remove(sound) != null;
+    }
+
+    private static void pruneCancelledBarrageSounds() {
+        long now = System.nanoTime();
+        CANCELLED_BARRAGE_SOUNDS.entrySet().removeIf(entry -> entry.getValue() < now);
     }
 
     /**

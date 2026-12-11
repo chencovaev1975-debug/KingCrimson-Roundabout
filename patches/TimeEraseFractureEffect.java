@@ -413,14 +413,16 @@ public final class TimeEraseFractureEffect {
      * vertical center is clearly below the local world-surface height.
      */
     public static boolean shouldHideTimeEraseEntity(net.minecraft.world.entity.Entity entity) {
-        if (entity == null || !shouldHideWorldObjects()) return false;
-        if (entity instanceof AbstractFish) return true;
+        if (entity == null || !effectActive) return false;
         if (!(entity instanceof net.minecraft.world.entity.Mob)) return false;
 
-        // During the cut, render ordinary mobs only within 30 blocks of the
-        // local player. Players and stand entities are not affected.
+        // Apply the 30-block mob view limit from the beginning of the cut.
+        // Players and stand entities are not affected.
         LocalPlayer viewer = Minecraft.getInstance().player;
         if (viewer != null && entity.distanceToSqr(viewer) > 900.0D) return true;
+
+        if (!shouldHideWorldObjects()) return false;
+        if (entity instanceof AbstractFish) return true;
 
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null) return false;

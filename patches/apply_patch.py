@@ -150,10 +150,8 @@ fracture_class.write_text(fracture_source.read_text(encoding="utf-8"), encoding=
 # Install the screen slash and the two player/entity render layers.
 addon_files = {
     "TimeEraseFutureLayer.java": root / "common/src/main/java/net/hydra/jojomod/client/models/layers/TimeEraseFutureLayer.java",
-    "TimeEraseAuraRenderer.java": root / "common/src/main/java/net/hydra/jojomod/client/TimeEraseAuraRenderer.java",
     "TimeEraseParticleEngineMixin.java": root / "common/src/main/java/net/hydra/jojomod/mixin/TimeEraseParticleEngineMixin.java",
     "TimeEraseTerrainChunks.java": root / "common/src/main/java/net/hydra/jojomod/client/TimeEraseTerrainChunks.java",
-    "TimeEraseCameraShakeMixin.java": root / "common/src/main/java/net/hydra/jojomod/mixin/TimeEraseCameraShakeMixin.java",
 }
 for filename, target in addon_files.items():
     source = Path(__file__).with_name(filename)
@@ -169,9 +167,8 @@ replace_once(
     "ZLivingEntityRenderer",""",
     """    "ZLevelRenderer",
     "TimeEraseParticleEngineMixin",
-    "TimeEraseCameraShakeMixin",
     "ZLivingEntityRenderer",""",
-    "register client-only camera shake and particle filtering"
+    "register client-only particle filtering without camera shake"
 )
 
 # Generate two tiny white/alpha textures locally. The tint and alpha are supplied
@@ -312,8 +309,7 @@ if "import net.hydra.jojomod.client.TimeEraseFractureEffect;" not in renderer.re
     if source.count(marker) != 1:
         raise SystemExit("import TimeEraseFractureEffect: expected one ClientUtil import")
     renderer.write_text(source.replace(marker, marker
-        + "\nimport net.hydra.jojomod.client.TimeEraseFractureEffect;"
-        + "\nimport net.hydra.jojomod.client.TimeEraseAuraRenderer;", 1), encoding="utf-8")
+        + "\nimport net.hydra.jojomod.client.TimeEraseFractureEffect;", 1), encoding="utf-8")
 # Suppress Roundabout's legacy whole-block fragments during Time Erase.
 # These render complete block models and can leave beds/chests floating in the void.
 replace_once(
@@ -419,13 +415,7 @@ body_pos = renderer_source.find(body_marker, hook_start)
 if body_pos < 0:
     raise SystemExit("Time Erase render hook: method body anchor not found")
 
-if "TimeEraseAuraRenderer.render(" not in renderer_source:
-    render_calls = """        // Render the grounded scene pieces and the continuous flame shell in world space.
-        TimeEraseFractureEffect.render(poseStack, this.renderBuffers.bufferSource(), camera, partialTick);
-        TimeEraseAuraRenderer.render(poseStack, this.renderBuffers.bufferSource(), camera, partialTick);
-
-"""
-    renderer_source = renderer_source[:body_pos] + render_calls + renderer_source[body_pos:]
+# No debris or aura render calls are injected into the world pass for B.
 
 # The rest of the upstream handler still referred to the old obfuscated parameter names.
 # Rewrite only this handler's source segment so the original Epitaph/afterimage logic
@@ -588,8 +578,8 @@ update_source_once(
 update_source_once(
     powers,
     "return ClientNetworking.getAppropriateConfig().kingCrimsonSettings.timeEraseDuration;",
-    "return 260;",
-    "set Time Erase to 260 ticks (13.00 seconds), matching 2.507755 s first track + 1.0 s pause + 9.473741 s second track (12.981496 s total)"
+    "return 265;",
+    "set Time Erase to 265 ticks (13.25 seconds), covering the new 2.739955 s activation track + 1.0 s pause + 9.473741 s second track (13.213696 s total)"
 )
 
 update_source_once(

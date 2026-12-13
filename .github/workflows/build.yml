@@ -147,7 +147,7 @@ jobs:
         run: find roundabout -type f -path "*/build/libs/*" -print
 
       - name: Verify recordings inside the built mod JAR
-        if: steps.install_time_erase_audio.outcome == 'success' && steps.install_time_skip_x_audio.outcome == 'success'
+        if: steps.install_time_erase_audio.outcome == 'success'
         shell: bash
         run: |
           set -euo pipefail

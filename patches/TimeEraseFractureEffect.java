@@ -55,12 +55,11 @@ import java.util.Random;
 import java.util.Set;
 
 /**
- * Client-only Time Erase scene snapshot.
+ * Client-only Time Erase scene controller.
  *
- * The visible block shell (terrain, trees, leaves and other block models) is
- * captured in a bounded 30-block radius. It is never changed on the server.
- * At the shatter moment the captured scene is hidden and irregular 3D stone chunks
- * erupt from individually randomized ground anchors around the player and fade out.
+ * The original cosmic skybox is retained. The captured world fades away smoothly
+ * and is fully hidden at 1.50 seconds. This revision deliberately renders no
+ * terrain chunks, debris, aura, or camera shake.
  */
 public final class TimeEraseFractureEffect {
     private static final int RADIUS = 30;
@@ -104,9 +103,9 @@ public final class TimeEraseFractureEffect {
     private static final int FRAGMENT_RADIUS = 13;
     // First track starts immediately on activation. The second starts after
     // 2.507755 s of audio plus a 1.0 s pause; tick 70 is the nearest safe 20 TPS cue.
-    private static final int SECOND_SOUND_TICK = 70; // 3.50 seconds
+    private static final int SECOND_SOUND_TICK = 75; // 3.75 seconds: new 2.74 s activation + approximately 1 s pause
     // Start the terrain transition at 1.50 seconds and finish it with a restrained 150 ms fade.
-    private static final int WORLD_FADE_START_TICK = 23; // 1.15 s; fully hidden at about 1.30 s
+    private static final int WORLD_FADE_START_TICK = 27; // 1.35 s; 150 ms fade completes at 1.50 s
     private static final long WORLD_FADE_DURATION_NANOS = 150_000_000L;
     private static final int ROCK_LIFETIME_TICKS = 50;
     private static final int ROCK_FADE_TICKS = 10;
@@ -200,7 +199,7 @@ public final class TimeEraseFractureEffect {
             begin(player, level);
         } else if (effectActive) {
             if (!abilityActive || !ClientUtil.renderTimeErase()) {
-                // A manual V release ends the local scene immediately, even while
+                // A manual ability release ends the local scene immediately, even while
                 // the base skybox is still running its short visual fade-out.
                 stopMainTimeEraseSound();
                 restoreWorldAudio();
@@ -249,7 +248,8 @@ public final class TimeEraseFractureEffect {
         crackNetworkCreated = false;
         groundCrackBuildIndex = 0;
         capturedLevel = level;
-        TimeEraseTerrainChunks.capture(level, player);
+        // This revision uses no terrain chunks or debris. Clear any stale meshes.
+        TimeEraseTerrainChunks.reset();
         centerX = player.getX();
         centerY = player.getY();
         centerZ = player.getZ();
@@ -342,8 +342,8 @@ public final class TimeEraseFractureEffect {
     }
 
     /**
-     * Smoothly darken chunk geometry toward the black cosmic void after the
-     * shake begins. The frame partial tick keeps the fade smooth above 20 FPS.
+     * Smoothly darken chunk geometry toward the black cosmic void before it
+     * disappears. The frame partial tick keeps the fade smooth above 20 FPS.
      */
     /** Briefly brighten rendered block textures without turning the whole surface white. */
     /** No brightening flash: terrain dims only during the short final transition. */
@@ -780,10 +780,10 @@ public final class TimeEraseFractureEffect {
         return false;
     }
 
-    /** The PvP base intentionally renders no debris; a later pass will add the new chunk system. */
+    /** No debris is rendered; the original cosmic skybox remains visible. */
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource buffer,
                               Camera camera, float partialTick) {
-        TimeEraseTerrainChunks.render(poseStack, buffer, camera, elapsedTicks + partialTick);
+        // Intentionally empty.
     }
 
     private static float clamp01(float value) { return Math.max(0.0F, Math.min(1.0F, value)); }

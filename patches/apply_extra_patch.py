@@ -126,6 +126,8 @@ replace_once(
 input_events = root / "common/src/main/java/net/hydra/jojomod/mixin/InputEvents.java"
 replace_once(
     input_events,
+    """                    KeyInputs.MoveKey4(player, ((Minecraft) (Object) this), roundabout$sameKeyOne(KeyInputRegistry.abilityFourKey),
+                            this.options);""",
     """                    boolean abilityFourVDown = roundabout$sameKeyOne(KeyInputRegistry.abilityFourKey);
                     boolean abilityFourBDown = roundabout$sameKeyOne(KeyInputRegistry.abilityFourBKey);
                     net.hydra.jojomod.client.TimeEraseFractureEffect.noteAbilityFourInput(
@@ -133,11 +135,7 @@ replace_once(
                     KeyInputs.MoveKey4(player, ((Minecraft) (Object) this),
                             abilityFourVDown || abilityFourBDown,
                             this.options);""",
-    """                    KeyInputs.MoveKey4(player, ((Minecraft) (Object) this),
-                            roundabout$sameKeyOne(KeyInputRegistry.abilityFourKey)
-                                    || roundabout$sameKeyOne(KeyInputRegistry.abilityFourBKey),
-                            this.options);""",
-    "route both V and B through the same fourth-ability input handler"
+    "route V/B input and preserve its source for variant-specific visuals and audio"
 )
 
 # Give the extra binding a readable name in English and Russian Controls menus.

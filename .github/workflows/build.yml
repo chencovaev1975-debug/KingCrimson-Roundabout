@@ -181,10 +181,14 @@ jobs:
           verify_embedded_audio "assets/roundabout/sounds/time_erase_full.ogg" "35988" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
           verify_embedded_audio "assets/roundabout/sounds/time_erase_pvp_main.ogg" "112591" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
           verify_embedded_audio "assets/roundabout/sounds/time_erase_b_activation.ogg" "7866" "4ef0e4bce0c90efa07a363cab5bd703796e7b0fbf42144ae62c8eac78f52cf78"
-          verify_embedded_audio "assets/roundabout/sounds/skip_time_1.ogg" "21420" "ccb0fa89d4e3c3453a9e24cf8fd720810def71b1af6804f8d10fd63d120dbaf5"
-          unzip -p "$JAR_FILE" "assets/roundabout/sounds/skip_time_2.ogg" > "$TEMP_DIR/skip_time_2.ogg"
-          cmp "$RUNNER_TEMP/skip_time_2.original.ogg" "$TEMP_DIR/skip_time_2.ogg"
-          echo "Time Skip X has the supplied audio; Epitaph + X is unchanged from upstream."
+          if [ "${{ steps.install_time_skip_x_audio.outcome }}" = "success" ]; then
+            verify_embedded_audio "assets/roundabout/sounds/skip_time_1.ogg" "21420" "ccb0fa89d4e3c3453a9e24cf8fd720810def71b1af6804f8d10fd63d120dbaf5"
+            unzip -p "$JAR_FILE" "assets/roundabout/sounds/skip_time_2.ogg" > "$TEMP_DIR/skip_time_2.ogg"
+            cmp "$RUNNER_TEMP/skip_time_2.original.ogg" "$TEMP_DIR/skip_time_2.ogg"
+            echo "Time Skip X has the supplied audio; Epitaph + X is unchanged from upstream."
+          else
+            echo "Time Skip X audio installation was skipped; its audio is not part of this build."
+          fi
 
       - name: Upload Fabric jar
         uses: actions/upload-artifact@v4

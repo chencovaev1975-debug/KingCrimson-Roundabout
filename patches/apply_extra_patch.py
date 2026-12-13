@@ -81,3 +81,74 @@ replace_once(
 )
 
 print("Applied barrage input-stop, 30-block mob view radius, Nether Sprouts exclusion, full-cut particle/weather suppression, and +50% short Time Erase gain.")
+
+
+# Add B as a second physical key for the existing fourth ability slot.
+# Both V and B feed the same MoveKey4 call, so ability logic, sounds,
+# cooldowns and server packets remain identical and are never double-fired.
+key_registry = root / "common/src/main/java/net/hydra/jojomod/client/KeyInputRegistry.java"
+replace_once(
+    key_registry,
+    '    public static final String KEY_ABILITY_4 = "key.roundabout.ability.four";',
+    '''    public static final String KEY_ABILITY_4 = "key.roundabout.ability.four";
+    public static final String KEY_ABILITY_4_B = "key.roundabout.ability.four.b";''',
+    "add B-key translation id for the fourth ability"
+)
+replace_once(
+    key_registry,
+    """    public static KeyMapping abilityFourKey = new KeyMapping(
+            KeyInputRegistry.KEY_ABILITY_4,
+            InputConstants.KEY_V,
+            KeyInputRegistry.KEY_CATEGORY_JOJO
+    );""",
+    """    public static KeyMapping abilityFourKey = new KeyMapping(
+            KeyInputRegistry.KEY_ABILITY_4,
+            InputConstants.KEY_V,
+            KeyInputRegistry.KEY_CATEGORY_JOJO
+    );
+    public static final KeyMapping abilityFourBKey = new KeyMapping(
+            KeyInputRegistry.KEY_ABILITY_4_B,
+            InputConstants.KEY_B,
+            KeyInputRegistry.KEY_CATEGORY_JOJO
+    );""",
+    "register B as an additional default fourth-ability key"
+)
+
+fabric_keys = root / "fabric/src/main/java/net/hydra/jojomod/registry/FabricKeyInputs.java"
+replace_once(
+    fabric_keys,
+    "        KeyBindingHelper.registerKeyBinding(KeyInputRegistry.abilityFourKey);",
+    """        KeyBindingHelper.registerKeyBinding(KeyInputRegistry.abilityFourKey);
+        KeyBindingHelper.registerKeyBinding(KeyInputRegistry.abilityFourBKey);""",
+    "register the additional B keybinding on Fabric"
+)
+
+input_events = root / "common/src/main/java/net/hydra/jojomod/mixin/InputEvents.java"
+replace_once(
+    input_events,
+    """                    KeyInputs.MoveKey4(player, ((Minecraft) (Object) this), roundabout$sameKeyOne(KeyInputRegistry.abilityFourKey),
+                            this.options);""",
+    """                    KeyInputs.MoveKey4(player, ((Minecraft) (Object) this),
+                            roundabout$sameKeyOne(KeyInputRegistry.abilityFourKey)
+                                    || roundabout$sameKeyOne(KeyInputRegistry.abilityFourBKey),
+                            this.options);""",
+    "route both V and B through the same fourth-ability input handler"
+)
+
+# Give the extra binding a readable name in English and Russian Controls menus.
+for language_path, old, new in [
+    (
+        root / "common/src/main/resources/assets/roundabout/lang/en_us.json",
+        '  "key.roundabout.ability.four": "Skill 4",',
+        '  "key.roundabout.ability.four": "Skill 4",\n  "key.roundabout.ability.four.b": "Skill 4 (B)",'
+    ),
+    (
+        root / "common/src/main/resources/assets/roundabout/lang/ru_ru.json",
+        '  "key.roundabout.ability.four": "Навык 4",',
+        '  "key.roundabout.ability.four": "Навык 4",\n  "key.roundabout.ability.four.b": "Навык 4 (B)",'
+    ),
+]:
+    replace_once(language_path, old, new, f"localize the extra fourth-ability key in {language_path.name}")
+
+print("Added B as an additional key for the same fourth ability used by V.")
+

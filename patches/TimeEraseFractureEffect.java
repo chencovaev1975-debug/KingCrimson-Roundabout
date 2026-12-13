@@ -57,9 +57,9 @@ import java.util.Set;
 /**
  * Client-only Time Erase scene controller.
  *
- * The original cosmic skybox is retained. The captured world fades away smoothly
- * and is fully hidden at 1.50 seconds. This revision deliberately renders no
- * terrain chunks, debris, aura, or camera shake.
+ * V retains the original departing terrain fragments. B keeps the cosmic-only
+ * scene with no debris, aura, or camera shake; its supplied activation recording
+ * is played independently from V's original recording.
  */
 public final class TimeEraseFractureEffect {
     private static final int RADIUS = 30;
@@ -101,11 +101,13 @@ public final class TimeEraseFractureEffect {
     private static final int MAX_SMALL_FRAGMENT_COUNT = 90;
     // Wide distribution gives the oversized chunks room to remain visually separate.
     private static final int FRAGMENT_RADIUS = 13;
-    // First track starts immediately on activation. The second starts after
-    // 2.507755 s of audio plus a 1.0 s pause; tick 70 is the nearest safe 20 TPS cue.
-    private static final int SECOND_SOUND_TICK = 75; // 3.75 seconds: new 2.74 s activation + approximately 1 s pause
-    // Start the terrain transition at 1.50 seconds and finish it with a restrained 150 ms fade.
-    private static final int WORLD_FADE_START_TICK = 27; // 1.35 s; 150 ms fade completes at 1.50 s
+    // Preserve V's original second-track cue; B's new ~2.74 s activation is followed
+    // by the same one-second pause before the secondary track.
+    private static final int SECOND_SOUND_TICK_V = 70;
+    private static final int SECOND_SOUND_TICK_B = 75;
+    // V retains its original fade timing. B's terrain fade completes at 1.50 seconds.
+    private static final int WORLD_FADE_START_TICK_V = 23;
+    private static final int WORLD_FADE_START_TICK_B = 27;
     private static final long WORLD_FADE_DURATION_NANOS = 150_000_000L;
     private static final int ROCK_LIFETIME_TICKS = 50;
     private static final int ROCK_FADE_TICKS = 10;
@@ -164,6 +166,9 @@ public final class TimeEraseFractureEffect {
 
     private static boolean previousAbilityActive;
     private static boolean effectActive;
+    private static boolean nextActivationFromB;
+    private static boolean effectStartedFromB;
+    private static long pendingActivationInputExpiresAtNanos;
     private static boolean secondSoundPlayed;
     private static boolean rocksCreated;
     private static boolean groundCracksCreated;
@@ -179,6 +184,15 @@ public final class TimeEraseFractureEffect {
 
     private TimeEraseFractureEffect() {}
 
+    /** Remember the physical key that initiated the shared fourth ability. */
+    public static void noteAbilityFourInput(boolean vKeyDown, boolean bKeyDown) {
+        if (effectActive || previousAbilityActive) return;
+        if (vKeyDown || bKeyDown) {
+            nextActivationFromB = bKeyDown;
+            pendingActivationInputExpiresAtNanos = System.nanoTime() + 5_000_000_000L;
+        }
+    }
+
     public static void tick(LocalPlayer player, boolean abilityActive) {
         if (player == null) {
             reset();
@@ -188,6 +202,12 @@ public final class TimeEraseFractureEffect {
         ClientLevel level = (ClientLevel) player.level();
         if (capturedLevel != null && capturedLevel != level) {
             reset();
+        }
+
+        if (!effectActive && pendingActivationInputExpiresAtNanos != 0L
+                && System.nanoTime() > pendingActivationInputExpiresAtNanos) {
+            nextActivationFromB = false;
+            pendingActivationInputExpiresAtNanos = 0L;
         }
 
         // Keep ordinary world audio muted only for the active PvP cut.
@@ -204,6 +224,9 @@ public final class TimeEraseFractureEffect {
                 stopMainTimeEraseSound();
                 restoreWorldAudio();
                 effectActive = false;
+                effectStartedFromB = false;
+                nextActivationFromB = false;
+                pendingActivationInputExpiresAtNanos = 0L;
                 TimeEraseTerrainChunks.reset();
                 BLOCKS.clear();
                 GROUND_ANCHORS.clear();
@@ -221,11 +244,15 @@ public final class TimeEraseFractureEffect {
                 MOB_RENDER_POSITIONS.clear();
             } else {
                 elapsedTicks++;
-                if (elapsedTicks >= WORLD_FADE_START_TICK && worldFadeStartNanos == 0L) {
+                int fadeStartTick = effectStartedFromB
+                        ? WORLD_FADE_START_TICK_B : WORLD_FADE_START_TICK_V;
+                if (elapsedTicks >= fadeStartTick && worldFadeStartNanos == 0L) {
                     worldFadeStartNanos = System.nanoTime();
                 }
 
-                if (!secondSoundPlayed && elapsedTicks >= SECOND_SOUND_TICK) {
+                int secondSoundTick = effectStartedFromB
+                        ? SECOND_SOUND_TICK_B : SECOND_SOUND_TICK_V;
+                if (!secondSoundPlayed && elapsedTicks >= secondSoundTick) {
                     Minecraft.getInstance().getSoundManager().play(
                             SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_PVP_MAIN_EVENT, 1.0F));
                     secondSoundPlayed = true;
@@ -248,8 +275,17 @@ public final class TimeEraseFractureEffect {
         crackNetworkCreated = false;
         groundCrackBuildIndex = 0;
         capturedLevel = level;
-        // This revision uses no terrain chunks or debris. Clear any stale meshes.
-        TimeEraseTerrainChunks.reset();
+        effectStartedFromB = nextActivationFromB
+                && pendingActivationInputExpiresAtNanos >= System.nanoTime();
+        nextActivationFromB = false;
+        pendingActivationInputExpiresAtNanos = 0L;
+
+        // V keeps the original eighteen moving terrain fragments. B skips capture.
+        if (effectStartedFromB) {
+            TimeEraseTerrainChunks.reset();
+        } else {
+            TimeEraseTerrainChunks.capture(level, player);
+        }
         centerX = player.getX();
         centerY = player.getY();
         centerZ = player.getZ();
@@ -266,16 +302,20 @@ public final class TimeEraseFractureEffect {
         FUTURE_PARTICLE_TIMES.clear();
         MOB_RENDER_POSITIONS.clear();
         muteWorldAudio();
-        // Start the first original recording immediately on Time Erase activation.
+        // V keeps the original activation recording. B uses a separate event and asset.
         Minecraft.getInstance().getSoundManager().play(
-                SimpleSoundInstance.forUI(ModSounds.TIME_ERASE_FULL_EVENT, 1.0F));
-
-        // Eighteen client-side terrain snapshots travel with their original height and tree foliage.
+                SimpleSoundInstance.forUI(
+                        effectStartedFromB
+                                ? ModSounds.TIME_ERASE_B_ACTIVATION_EVENT
+                                : ModSounds.TIME_ERASE_FULL_EVENT,
+                        1.0F));
     }
 
     private static void stopMainTimeEraseSound() {
         Minecraft.getInstance().getSoundManager().stop(
                 ModSounds.TIME_ERASE_FULL_ID, SoundSource.MASTER);
+        Minecraft.getInstance().getSoundManager().stop(
+                ModSounds.TIME_ERASE_B_ACTIVATION_ID, SoundSource.MASTER);
         Minecraft.getInstance().getSoundManager().stop(
                 ModSounds.TIME_ERASE_PVP_MAIN_ID, SoundSource.MASTER);
     }
@@ -297,6 +337,9 @@ public final class TimeEraseFractureEffect {
         capturedLevel = null;
         previousAbilityActive = false;
         effectActive = false;
+        nextActivationFromB = false;
+        effectStartedFromB = false;
+        pendingActivationInputExpiresAtNanos = 0L;
         secondSoundPlayed = false;
         DELAYED_BARRAGE_SOUNDS.clear();
         rocksCreated = false;
@@ -515,6 +558,7 @@ public final class TimeEraseFractureEffect {
         ResourceLocation id = sound.getLocation();
 
         if (id.equals(ModSounds.TIME_ERASE_FULL_ID)
+                || id.equals(ModSounds.TIME_ERASE_B_ACTIVATION_ID)
                 || id.equals(ModSounds.TIME_ERASE_PVP_MAIN_ID)
                 || id.equals(ModSounds.TIME_ERASE_END_ID)) {
             return true;
@@ -780,10 +824,11 @@ public final class TimeEraseFractureEffect {
         return false;
     }
 
-    /** No debris is rendered; the original cosmic skybox remains visible. */
+    /** V renders its original moving terrain fragments; B deliberately renders none. */
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource buffer,
                               Camera camera, float partialTick) {
-        // Intentionally empty.
+        if (!effectActive || effectStartedFromB) return;
+        TimeEraseTerrainChunks.render(poseStack, buffer, camera, elapsedTicks + partialTick);
     }
 
     private static float clamp01(float value) { return Math.max(0.0F, Math.min(1.0F, value)); }

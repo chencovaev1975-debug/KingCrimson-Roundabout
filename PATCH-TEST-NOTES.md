@@ -1,25 +1,26 @@
-# Current Time Erase (B) scene
+# Time Erase V and B variants
 
-## Visuals
+## V key — original effect
+- Preserve the original V activation recording (`time_erase_full.ogg`).
+- Restore the original moving terrain fragments: capture them on V activation and render them only while the V scene is active.
+- Preserve the original V second-track cue.
+- Keep the existing King Crimson pink screen transition and red future-image layer unchanged.
 
-- Keep the original Roundabout six-face cosmic skybox.
-- Keep the original pink King Crimson screen transition: the same ten `frame_0.png`–`frame_9.png` images, unchanged at 0.50 seconds.
-- Do not render terrain chunks, stone debris, fracture fragments, or the player aura.
-- Do not register the Time Erase camera-shake mixin.
-- World blocks fade smoothly from 1.35 seconds and are fully hidden at 1.50 seconds. Block entities and dropped world clutter follow the same hide timing.
-- The existing red future-image layer remains enabled.
-- All scene rendering changes are client-side; the server world and actual blocks are not modified.
+## B key — cosmic-only variant
+- Keep the original six-face cosmic skybox.
+- Do not capture or render terrain fragments, stone debris, fractures, aura, or camera shake.
+- Keep the original pink King Crimson transition frames `frame_0.png`–`frame_9.png` at 0.50 seconds.
+- World blocks fade from 1.35 seconds and are fully hidden at 1.50 seconds.
+- Play the supplied recording through a separate B-only event; never replace V's original recording.
+- The separate `time_erase_pvp_main.ogg` track starts at 3.75 seconds.
+- The B scene duration remains 265 ticks (13.25 seconds).
 
-## Audio
+## B activation audio asset
+- The supplied 2.74-second recording is packaged as Minecraft-compatible mono Vorbis (32 kbps, 32 kHz).
+- Required path: `patches/assets/time_erase_b_activation.ogg`.
+- Expected size: 12,739 bytes. Expected SHA-256: `66e95988434636317ae84387a195ec9b81d6db82aad174a47405b4cc5fd2e66d`.
+- CI refuses to publish a mod if this exact file is missing or mismatched.
 
-- Replace the activation recording with the newly supplied OGG.
-- The activation track starts immediately when Time Erase begins.
-- Keep the separate `time_erase_pvp_main.ogg` track. It starts at 3.75 seconds, preserving approximately one second after the new 2.74-second activation sound.
-- The ability runs for 265 ticks (13.25 seconds), allowing both tracks to finish.
-- Existing end sound and allowed local King Crimson combat audio remain routed as before.
-
-## Build and verification
-
-- The build checks the uploaded activation OGG before compiling and verifies the exact OGG bytes inside the built Fabric JAR.
-- GitHub Actions verifies patch application, source compatibility, compilation and JAR packaging.
-- In-game visual timing and actual sound playback still require a live Minecraft test.
+## Verification
+- GitHub Actions checks patch application, compilation and the exact B OGG inside the built JAR.
+- In-game V/B separation and sound playback still need a live Minecraft test.

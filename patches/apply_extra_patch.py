@@ -126,7 +126,12 @@ replace_once(
 input_events = root / "common/src/main/java/net/hydra/jojomod/mixin/InputEvents.java"
 replace_once(
     input_events,
-    """                    KeyInputs.MoveKey4(player, ((Minecraft) (Object) this), roundabout$sameKeyOne(KeyInputRegistry.abilityFourKey),
+    """                    boolean abilityFourVDown = roundabout$sameKeyOne(KeyInputRegistry.abilityFourKey);
+                    boolean abilityFourBDown = roundabout$sameKeyOne(KeyInputRegistry.abilityFourBKey);
+                    net.hydra.jojomod.client.TimeEraseFractureEffect.noteAbilityFourInput(
+                            abilityFourVDown, abilityFourBDown);
+                    KeyInputs.MoveKey4(player, ((Minecraft) (Object) this),
+                            abilityFourVDown || abilityFourBDown,
                             this.options);""",
     """                    KeyInputs.MoveKey4(player, ((Minecraft) (Object) this),
                             roundabout$sameKeyOne(KeyInputRegistry.abilityFourKey)

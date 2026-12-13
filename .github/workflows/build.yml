@@ -36,6 +36,17 @@ jobs:
           test "$(head -c 4 patches/assets/king_crimson_barrage.ogg)" = "OggS"
           echo "Original King Crimson barrage recording verified from the checked-in source asset."
 
+      - name: Verify the B-only activation recording is available
+        working-directory: addon
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f patches/assets/time_erase_b_activation.ogg
+          test "$(stat -c '%s' patches/assets/time_erase_b_activation.ogg)" = "12739"
+          test "$(sha256sum patches/assets/time_erase_b_activation.ogg | cut -d ' ' -f1)" = "66e95988434636317ae84387a195ec9b81d6db82aad174a47405b4cc5fd2e66d"
+          test "$(head -c 4 patches/assets/time_erase_b_activation.ogg)" = "OggS"
+          echo "B-only activation recording verified."
+
       - name: Apply King Crimson visual patch
         working-directory: roundabout
         run: |
@@ -55,6 +66,8 @@ jobs:
             common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg
           install -m 0644 ../addon/patches/assets/time_erase_pvp_main.ogg \
             common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg
+          install -m 0644 ../addon/patches/assets/time_erase_b_activation.ogg \
+            common/src/main/resources/assets/roundabout/sounds/time_erase_b_activation.ogg
 
           verify_source_audio() {
             local file="$1"
@@ -69,6 +82,7 @@ jobs:
 
           verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg" "35988" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
           verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg" "112591" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
+          verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_b_activation.ogg" "12739" "66e95988434636317ae84387a195ec9b81d6db82aad174a47405b4cc5fd2e66d"
 
       # X-only audio replacement; V's Time Erase resources remain independently hash-checked.
       - name: Install and verify Time Skip X recording only
@@ -94,9 +108,10 @@ jobs:
           set -euo pipefail
           cp ../roundabout/common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg patches/assets/time_erase_activation.ogg
           cp ../roundabout/common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg patches/assets/time_erase_pvp_main.ogg
+          cp ../roundabout/common/src/main/resources/assets/roundabout/sounds/time_erase_b_activation.ogg patches/assets/time_erase_b_activation.ogg
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add patches/assets/king_crimson_barrage.ogg patches/assets/time_erase_activation.ogg patches/assets/time_erase_pvp_main.ogg
+          git add patches/assets/king_crimson_barrage.ogg patches/assets/time_erase_activation.ogg patches/assets/time_erase_pvp_main.ogg patches/assets/time_erase_b_activation.ogg
           if [ -f patches/assets/time_skip_x.ogg ]; then
             git add patches/assets/time_skip_x.ogg
           fi
@@ -154,6 +169,7 @@ jobs:
           verify_embedded_audio "assets/roundabout/sounds/king_crimson_barrage.ogg" "48786" "cc863718fde8ee7c2ac6e3279fd17b28a4c3eaf83a519396ef7ff4867da88948"
           verify_embedded_audio "assets/roundabout/sounds/time_erase_full.ogg" "35988" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
           verify_embedded_audio "assets/roundabout/sounds/time_erase_pvp_main.ogg" "112591" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
+          verify_embedded_audio "assets/roundabout/sounds/time_erase_b_activation.ogg" "12739" "66e95988434636317ae84387a195ec9b81d6db82aad174a47405b4cc5fd2e66d"
           verify_embedded_audio "assets/roundabout/sounds/skip_time_1.ogg" "21420" "ccb0fa89d4e3c3453a9e24cf8fd720810def71b1af6804f8d10fd63d120dbaf5"
           unzip -p "$JAR_FILE" "assets/roundabout/sounds/skip_time_2.ogg" > "$TEMP_DIR/skip_time_2.ogg"
           cmp "$RUNNER_TEMP/skip_time_2.original.ogg" "$TEMP_DIR/skip_time_2.ogg"

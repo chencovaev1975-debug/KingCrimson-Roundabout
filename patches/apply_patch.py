@@ -415,7 +415,13 @@ body_pos = renderer_source.find(body_marker, hook_start)
 if body_pos < 0:
     raise SystemExit("Time Erase render hook: method body anchor not found")
 
-# No debris or aura render calls are injected into the world pass for B.
+# The renderer method draws the original V terrain fragments and no-ops for B.
+if "TimeEraseFractureEffect.render(" not in renderer_source:
+    render_calls = """        TimeEraseFractureEffect.render(
+                poseStack, this.renderBuffers.bufferSource(), camera, partialTick);
+
+"""
+    renderer_source = renderer_source[:body_pos] + render_calls + renderer_source[body_pos:]
 
 # The rest of the upstream handler still referred to the old obfuscated parameter names.
 # Rewrite only this handler's source segment so the original Epitaph/afterimage logic
@@ -672,7 +678,10 @@ update_source_once(
     """    public static SoundEvent TIME_ERASE_END_EVENT = SoundEvent.createVariableRangeEvent(TIME_ERASE_END_ID);
     public static final String TIME_ERASE_PVP_MAIN = "time_erase_pvp_main";
     public static final ResourceLocation TIME_ERASE_PVP_MAIN_ID = new ResourceLocation(Roundabout.MOD_ID+":"+TIME_ERASE_PVP_MAIN);
-    public static SoundEvent TIME_ERASE_PVP_MAIN_EVENT = SoundEvent.createVariableRangeEvent(TIME_ERASE_PVP_MAIN_ID);""",
+    public static SoundEvent TIME_ERASE_PVP_MAIN_EVENT = SoundEvent.createVariableRangeEvent(TIME_ERASE_PVP_MAIN_ID);
+    public static final String TIME_ERASE_B_ACTIVATION = "time_erase_b_activation";
+    public static final ResourceLocation TIME_ERASE_B_ACTIVATION_ID = new ResourceLocation(Roundabout.MOD_ID+":"+TIME_ERASE_B_ACTIVATION);
+    public static SoundEvent TIME_ERASE_B_ACTIVATION_EVENT = SoundEvent.createVariableRangeEvent(TIME_ERASE_B_ACTIVATION_ID);""",
     "register second PvP Time Erase sound event"
 )
 
@@ -681,7 +690,8 @@ update_source_once(
     fabric_sounds,
     "        addSound(ModSounds.TIME_ERASE_END_ID, ModSounds.TIME_ERASE_END_EVENT);",
     """        addSound(ModSounds.TIME_ERASE_END_ID, ModSounds.TIME_ERASE_END_EVENT);
-        addSound(ModSounds.TIME_ERASE_PVP_MAIN_ID, ModSounds.TIME_ERASE_PVP_MAIN_EVENT);""",
+        addSound(ModSounds.TIME_ERASE_PVP_MAIN_ID, ModSounds.TIME_ERASE_PVP_MAIN_EVENT);
+        addSound(ModSounds.TIME_ERASE_B_ACTIVATION_ID, ModSounds.TIME_ERASE_B_ACTIVATION_EVENT);""",
     "register second PvP Time Erase sound on Fabric"
 )
 
@@ -689,7 +699,12 @@ sounds_json = root / "common/src/main/resources/assets/roundabout/sounds.json"
 update_source_once(
     sounds_json,
     """  "time_erase_end": {""",
-    """  "time_erase_pvp_main": {
+    """  "time_erase_b_activation": {
+    "sounds": [
+      "roundabout:time_erase_b_activation"
+    ]
+  },
+  "time_erase_pvp_main": {
     "sounds": [
       "roundabout:time_erase_pvp_main"
     ]
@@ -705,6 +720,8 @@ audio_targets = [
      root / "common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg"),
     (assets_dir / "time_erase_pvp_main.ogg",
      root / "common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg"),
+    (assets_dir / "time_erase_b_activation.ogg",
+     root / "common/src/main/resources/assets/roundabout/sounds/time_erase_b_activation.ogg"),
     (assets_dir / "king_crimson_barrage.ogg",
      root / "common/src/main/resources/assets/roundabout/sounds/king_crimson_barrage.ogg"),
 ]

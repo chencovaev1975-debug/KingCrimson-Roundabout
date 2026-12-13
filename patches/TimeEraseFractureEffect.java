@@ -105,9 +105,9 @@ public final class TimeEraseFractureEffect {
     // by the same one-second pause before the secondary track.
     private static final int SECOND_SOUND_TICK_V = 70;
     private static final int SECOND_SOUND_TICK_B = 75;
-    // V retains its original fade timing. B's terrain fade completes at 1.50 seconds.
+    // V keeps its original fade timing. B's terrain fade completes at 0.80 seconds.
     private static final int WORLD_FADE_START_TICK_V = 23;
-    private static final int WORLD_FADE_START_TICK_B = 27;
+    private static final int WORLD_FADE_START_TICK_B = 13;
     private static final long WORLD_FADE_DURATION_NANOS = 150_000_000L;
     private static final int ROCK_LIFETIME_TICKS = 50;
     private static final int ROCK_FADE_TICKS = 10;
@@ -405,7 +405,7 @@ public final class TimeEraseFractureEffect {
                 && System.nanoTime() - worldFadeStartNanos >= WORLD_FADE_DURATION_NANOS;
     }
 
-    /** Hide world clutter only after the 1.50 s terrain fade has finished. */
+    /** Hide world clutter after the selected V/B terrain fade has finished. */
     /** Smooth, short camera shake that begins exactly with the terrain departure at 1.30 s. */
     public static Vec3 getCameraShakeOffset(float partialTick) {
         float envelope = getCameraShakeEnvelope(partialTick);
@@ -422,23 +422,23 @@ public final class TimeEraseFractureEffect {
     }
 
     public static float getCameraShakeYaw(float partialTick) {
-        if (!effectActive) return 0.0F;
+        if (!effectActive || effectStartedFromB) return 0.0F;
         double time = Math.max(0.0D, elapsedTicks + partialTick - 23.0D) / 20.0D;
         return (float) (Math.sin(time * 30.0D + 0.60D)
                 * 0.36D * getCameraShakeEnvelope(partialTick));
     }
 
     public static float getCameraShakePitch(float partialTick) {
-        if (!effectActive) return 0.0F;
+        if (!effectActive || effectStartedFromB) return 0.0F;
         double time = Math.max(0.0D, elapsedTicks + partialTick - 23.0D) / 20.0D;
         return (float) (Math.sin(time * 37.0D + 1.70D)
                 * 0.28D * getCameraShakeEnvelope(partialTick));
     }
 
     private static float getCameraShakeEnvelope(float partialTick) {
-        if (!effectActive) return 0.0F;
-        // Start on the exact terrain departure frame (tick 23), fade in quickly,
-        // and settle during the last part of the one-second debris flight.
+        if (!effectActive || effectStartedFromB) return 0.0F;
+        // V shake starts with its terrain departure (tick 23), then fades smoothly
+        // during the one-second fragment flight. B explicitly remains shake-free.
         float age = elapsedTicks + partialTick - 23.0F;
         if (age < 0.0F || age >= 20.0F) return 0.0F;
 

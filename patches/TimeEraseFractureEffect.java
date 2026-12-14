@@ -1125,7 +1125,7 @@ public final class TimeEraseFractureEffect {
                     + (random.nextFloat() - 0.5F) * 0.10F;
             float x = parent.x + (float) Math.cos(angle) * childOffset;
             float z = parent.z + (float) Math.sin(angle) * childOffset;
-            GroundFragment child = createBGroundFragment(null, random, x, z,
+            GroundFragment child = createBGroundFragment(capturedLevel, random, x, z,
                     parentGroundTop, mesh, scale, parent.material);
             float actualRadius = getFragmentFootprintRadius(mesh, scale);
 
@@ -1134,7 +1134,7 @@ public final class TimeEraseFractureEffect {
             if (childOffset + actualRadius > parentRadius * 0.94F) {
                 float allowedRadius = Math.max(0.025F, parentRadius * 0.94F - childOffset);
                 scale *= allowedRadius / Math.max(0.001F, actualRadius);
-                child = createBGroundFragment(null, random, x, z,
+                child = createBGroundFragment(capturedLevel, random, x, z,
                         parentGroundTop, mesh, scale, parent.material);
                 actualRadius = getFragmentFootprintRadius(mesh, scale);
             }
@@ -1200,7 +1200,7 @@ public final class TimeEraseFractureEffect {
             }
         }
         if (!visible.isEmpty()) {
-            renderGroundFragments(visible, poseStack, buffer, view, currentTick, 1.0F);
+            renderGroundFragments(visible, poseStack, buffer, view, currentTick, 1.0F, 1.0F);
         }
     }
 

@@ -58,8 +58,8 @@ import java.util.Set;
  * Client-only Time Erase scene controller.
  *
  * V retains the original departing terrain fragments. B keeps the cosmic-only
- * scene with no debris, aura, or camera shake; its supplied activation recording
- * is played independently from V's original recording.
+ * scene with no debris or aura, plus a subdued camera shake synchronized to the
+ * instant its world blocks begin disappearing.
  */
 public final class TimeEraseFractureEffect {
     private static final int RADIUS = 30;
@@ -108,6 +108,7 @@ public final class TimeEraseFractureEffect {
     // V keeps its original fade timing. B's terrain fade completes at 0.80 seconds.
     private static final int WORLD_FADE_START_TICK_V = 23;
     private static final int WORLD_FADE_START_TICK_B = 13;
+    private static final float B_CAMERA_SHAKE_STRENGTH = 0.75F;
     private static final long WORLD_FADE_DURATION_NANOS = 150_000_000L;
     private static final int ROCK_LIFETIME_TICKS = 50;
     private static final int ROCK_FADE_TICKS = 10;
@@ -417,40 +418,52 @@ public final class TimeEraseFractureEffect {
     }
 
     /** Hide world clutter after the selected V/B terrain fade has finished. */
-    /** Smooth, short camera shake that begins exactly with the terrain departure at 1.30 s. */
+    /** Smooth camera rumble, synchronized to the start of the selected world fade. */
     public static Vec3 getCameraShakeOffset(float partialTick) {
         float envelope = getCameraShakeEnvelope(partialTick);
         if (envelope <= 0.0F) return Vec3.ZERO;
 
-        // The 20-tick window is the same interval in which the terrain slabs fly.
-        // Small, quick offsets on all three axes give a visible rumble without
-        // making the player lose control of the view.
-        double time = Math.max(0.0D, elapsedTicks + partialTick - 23.0D) / 20.0D;
-        double x = Math.sin(time * 31.0D + 0.35D) * 0.0144D * envelope;
-        double y = Math.sin(time * 43.0D + 1.10D) * 0.020D * envelope;
-        double z = Math.sin(time * 27.0D + 2.05D) * 0.0112D * envelope;
+        // V keeps its original one-second shake at full strength. B starts when
+        // its blocks begin fading and uses 75% of V's strength.
+        double time = Math.max(0.0D,
+                elapsedTicks + partialTick - getCameraShakeStartTick()) / 20.0D;
+        float strength = getCameraShakeStrength();
+        double x = Math.sin(time * 31.0D + 0.35D) * 0.0144D * envelope * strength;
+        double y = Math.sin(time * 43.0D + 1.10D) * 0.020D * envelope * strength;
+        double z = Math.sin(time * 27.0D + 2.05D) * 0.0112D * envelope * strength;
         return new Vec3(x, y, z);
     }
 
     public static float getCameraShakeYaw(float partialTick) {
-        if (!effectActive || effectStartedFromB) return 0.0F;
-        double time = Math.max(0.0D, elapsedTicks + partialTick - 23.0D) / 20.0D;
+        if (!effectActive) return 0.0F;
+        double time = Math.max(0.0D,
+                elapsedTicks + partialTick - getCameraShakeStartTick()) / 20.0D;
         return (float) (Math.sin(time * 30.0D + 0.60D)
-                * 0.36D * getCameraShakeEnvelope(partialTick));
+                * 0.36D * getCameraShakeEnvelope(partialTick) * getCameraShakeStrength());
     }
 
     public static float getCameraShakePitch(float partialTick) {
-        if (!effectActive || effectStartedFromB) return 0.0F;
-        double time = Math.max(0.0D, elapsedTicks + partialTick - 23.0D) / 20.0D;
+        if (!effectActive) return 0.0F;
+        double time = Math.max(0.0D,
+                elapsedTicks + partialTick - getCameraShakeStartTick()) / 20.0D;
         return (float) (Math.sin(time * 37.0D + 1.70D)
-                * 0.28D * getCameraShakeEnvelope(partialTick));
+                * 0.28D * getCameraShakeEnvelope(partialTick) * getCameraShakeStrength());
+    }
+
+    private static float getCameraShakeStartTick() {
+        return effectStartedFromB ? WORLD_FADE_START_TICK_B : WORLD_FADE_START_TICK_V;
+    }
+
+    private static float getCameraShakeStrength() {
+        return effectStartedFromB ? B_CAMERA_SHAKE_STRENGTH : 1.0F;
     }
 
     private static float getCameraShakeEnvelope(float partialTick) {
-        if (!effectActive || effectStartedFromB) return 0.0F;
-        // V shake starts with its terrain departure (tick 23), then fades smoothly
-        // during the one-second fragment flight. B explicitly remains shake-free.
-        float age = elapsedTicks + partialTick - 23.0F;
+        if (!effectActive) return 0.0F;
+
+        // Start on the exact tick the world fade begins. Keep V's original 20-tick
+        // envelope and give B the same timing with a slightly lower amplitude.
+        float age = elapsedTicks + partialTick - getCameraShakeStartTick();
         if (age < 0.0F || age >= 20.0F) return 0.0F;
 
         float fadeIn = smoothstep01(age / 2.0F);
@@ -478,6 +491,13 @@ public final class TimeEraseFractureEffect {
         return block instanceof net.minecraft.world.level.block.BedBlock
                 || block instanceof net.minecraft.world.level.block.ChestBlock
                 || block == Blocks.ENDER_CHEST;
+    }
+
+    /** Hide bed and chest block-entity models from the first frame of Time Erase. */
+    public static boolean shouldHideTimeEraseBlockEntity(
+            net.minecraft.world.level.block.entity.BlockEntity blockEntity) {
+        return effectActive && blockEntity != null
+                && shouldExcludeCapturedBlock(blockEntity.getBlockState());
     }
 
     /**

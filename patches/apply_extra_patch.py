@@ -130,11 +130,16 @@ replace_once(
                             this.options);""",
     """                    boolean abilityFourVDown = roundabout$sameKeyOne(KeyInputRegistry.abilityFourKey);
                     boolean abilityFourBDown = roundabout$sameKeyOne(KeyInputRegistry.abilityFourBKey);
-                    net.hydra.jojomod.client.TimeEraseFractureEffect.noteAbilityFourInput(
-                            abilityFourVDown, abilityFourBDown);
+                    boolean activateTimeEraseB =
+                            net.hydra.jojomod.client.TimeEraseFractureEffect.noteAbilityFourInput(
+                                    abilityFourVDown, abilityFourBDown);
                     KeyInputs.MoveKey4(player, ((Minecraft) (Object) this),
-                            abilityFourVDown || abilityFourBDown,
-                            this.options);""",
+                            abilityFourVDown, this.options);
+                    if (activateTimeEraseB
+                            && ((StandUser) player).roundabout$getStandPowers()
+                            instanceof PowersKingCrimson kingCrimson) {
+                        kingCrimson.timeEraseBClient();
+                    }""",
     "route V/B input and preserve its source for variant-specific visuals and audio"
 )
 
@@ -155,3 +160,180 @@ for language_path, old, new in [
 
 print("Added B as an additional key for the same fourth ability used by V.")
 
+
+
+# V and B are separate Time Erase activations with independent server cooldowns.
+packet_index = root / "common/src/main/java/net/hydra/jojomod/event/index/PacketDataIndex.java"
+replace_once(
+    packet_index,
+    "    public static final byte SINGLE_STAND_TRIGGER_2 = 53;",
+    """    public static final byte SINGLE_STAND_TRIGGER_2 = 53;
+    public static final byte SINGLE_BYTE_TIME_ERASE_B = 54;""",
+    "allocate the B-only Time Erase activation packet"
+)
+
+replace_once(
+    powers,
+    "    public int ticksOfEraseLeft = 0;",
+    """    public int ticksOfEraseLeft = 0;
+    // Dedicated server-side B cooldown; it never touches V's SKILL_4 cooldown.
+    public int timeEraseCooldownBTicks = 0;
+    public boolean timeEraseStartedFromB = false;""",
+    "add independent B Time Erase cooldown state"
+)
+replace_once(
+    powers,
+    '        $$0.putInt("ticksOfEraseLeft",ticksOfEraseLeft);',
+    '''        $$0.putInt("ticksOfEraseLeft",ticksOfEraseLeft);
+        $$0.putInt("timeEraseCooldownB",timeEraseCooldownBTicks);
+        $$0.putBoolean("timeEraseStartedFromB",timeEraseStartedFromB);''',
+    "persist independent B Time Erase cooldown"
+)
+replace_once(
+    powers,
+    """        if ($$0.contains("timeEraseCooldown")) {
+            if (!self.level().isClientSide()){
+                int jint = $$0.getInt("timeEraseCooldown");
+                if (jint > 0){
+                    setCooldown(PowerIndex.SKILL_4,jint);
+                }
+            }
+        }
+    }
+    public void applyBloodSplatterEffects() {""",
+    """        if ($$0.contains("timeEraseCooldown")) {
+            if (!self.level().isClientSide()){
+                int jint = $$0.getInt("timeEraseCooldown");
+                if (jint > 0){
+                    setCooldown(PowerIndex.SKILL_4,jint);
+                }
+            }
+        }
+        if (!self.level().isClientSide()) {
+            timeEraseCooldownBTicks = Math.max(0, $$0.getInt("timeEraseCooldownB"));
+            timeEraseStartedFromB = $$0.getBoolean("timeEraseStartedFromB");
+        }
+    }
+    public void applyBloodSplatterEffects() {""",
+    "restore independent B Time Erase cooldown"
+)
+replace_once(
+    powers,
+    "    public void tickPower() {",
+    """    public void tickPower() {
+        if (!self.level().isClientSide() && timeEraseCooldownBTicks > 0) {
+            timeEraseCooldownBTicks--;
+        }""",
+    "tick independent B Time Erase cooldown"
+)
+replace_once(
+    powers,
+    """    public void timeErase() {
+        if (!self.level().isClientSide() && self instanceof ServerPlayer sp) {
+            if (onCooldown(PowerIndex.SKILL_4)) {
+                return;
+            }
+            if (isUsingEpitaph())""",
+    """    public void timeErase() {
+        timeErase(false);
+    }
+
+    /** Starts B's Time Erase without sharing V's cooldown. */
+    public void timeEraseB() {
+        if (self.level().isClientSide() || !(self instanceof ServerPlayer)
+                || timeEraseActive || timeEraseCooldownBTicks > 0) {
+            return;
+        }
+        timeErase(true);
+    }
+
+    private void timeErase(boolean startedFromB) {
+        if (!self.level().isClientSide() && self instanceof ServerPlayer sp) {
+            if (!timeEraseActive
+                    && (startedFromB ? timeEraseCooldownBTicks > 0 : onCooldown(PowerIndex.SKILL_4))) {
+                return;
+            }
+            if (isUsingEpitaph())""",
+    "split V and B server activation/cooldown entry"
+)
+replace_once(
+    powers,
+    """                timeEraseActive = false;
+                setCooldown(PowerIndex.SKILL_4,getTimeEraseCooldown());""",
+    """                timeEraseActive = false;
+                if (timeEraseStartedFromB) {
+                    timeEraseCooldownBTicks = getTimeEraseCooldown();
+                } else {
+                    setCooldown(PowerIndex.SKILL_4,getTimeEraseCooldown());
+                }
+                timeEraseStartedFromB = false;""",
+    "apply cooldown to the ability variant that actually ran"
+)
+replace_once(
+    powers,
+    "            } else {\n                spawnClone();\n                timeEraseActive = true;",
+    "            } else {\n                timeEraseStartedFromB = startedFromB;\n                spawnClone();\n                timeEraseActive = true;",
+    "remember which Time Erase variant is active"
+)
+replace_once(
+    powers,
+    """    public void timeEraseClient(){
+        if (!onCooldown(PowerIndex.SKILL_4)) {
+            if (!hasBlock() && canAttackLight()) {
+                if (canExecuteMoveWithLevel(getTimeEraseLevel())) {
+                    ClientUtil.sendControlData();
+                    tryPowerPacket(PowerIndex.POWER_4);
+                }
+            }
+        }
+    }""",
+    """    public void timeEraseClient(){
+        if (!onCooldown(PowerIndex.SKILL_4)) {
+            if (!hasBlock() && canAttackLight()) {
+                if (canExecuteMoveWithLevel(getTimeEraseLevel())) {
+                    ClientUtil.sendControlData();
+                    tryPowerPacket(PowerIndex.POWER_4);
+                }
+            }
+        }
+    }
+
+    /** B's activation has a dedicated packet and is validated by its own server cooldown. */
+    public void timeEraseBClient() {
+        if (!isUsingTimeErase() && !hasBlock() && canAttackLight()
+                && canExecuteMoveWithLevel(getTimeEraseLevel())) {
+            ClientUtil.sendControlData();
+            C2SPacketUtil.trySingleBytePacket(PacketDataIndex.SINGLE_BYTE_TIME_ERASE_B);
+        }
+    }""",
+    "add B-specific client activation"
+)
+
+# Only a King Crimson user with the stand actively equipped may request B's separate cut.
+main_util = root / "common/src/main/java/net/hydra/jojomod/util/MainUtil.java"
+replace_once(
+    main_util,
+    """        } else if (context == PacketDataIndex.SINGLE_STAND_TRIGGER_2) {
+            if (((StandUser) player).roundabout$getStandPowers() instanceof PowersKingCrimson pkc) {
+                if (pkc.isUsingTimeErase()) {
+                    pkc.timeErase();
+                }
+            }
+        } else if (context == PacketDataIndex.RELOAD_GUN) {""",
+    """        } else if (context == PacketDataIndex.SINGLE_STAND_TRIGGER_2) {
+            if (((StandUser) player).roundabout$getStandPowers() instanceof PowersKingCrimson pkc) {
+                if (pkc.isUsingTimeErase()) {
+                    pkc.timeErase();
+                }
+            }
+        } else if (context == PacketDataIndex.SINGLE_BYTE_TIME_ERASE_B) {
+            if (PowerTypes.hasStandActivelyEquipped(player)
+                    && ((StandUser) player).roundabout$getStandPowers()
+                    instanceof PowersKingCrimson pkc) {
+                pkc.timeEraseB();
+            }
+        } else if (context == PacketDataIndex.RELOAD_GUN) {""",
+    "handle secure B-only Time Erase activation on the server"
+)
+
+print("Applied independent B cooldown, persistence, B input, and server activation.");

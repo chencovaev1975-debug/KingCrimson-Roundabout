@@ -101,6 +101,15 @@ public final class TimeEraseFractureEffect {
     private static final int MAX_SMALL_FRAGMENT_COUNT = 90;
     // Wide distribution gives the oversized chunks room to remain visually separate.
     private static final int FRAGMENT_RADIUS = 13;
+    // B-only breakup: ten-block ground field, two irregular appearance waves,
+    // and a hard 1.80-second visual end. V keeps its original timing and meshes.
+    private static final int B_FRAGMENT_RADIUS = 10;
+    private static final int B_WAVE_ONE_START_TICK = 13; // surface starts disappearing at 0.65 s
+    private static final int B_WAVE_ONE_END_TICK = 23;   // first wave lasts about 0.50 s
+    private static final int B_WAVE_TWO_START_TICK = 24;
+    private static final int B_WAVE_TWO_END_TICK = 27;   // second wave is shorter
+    private static final int B_FRAGMENT_END_TICK = 36;   // 1.80 s
+    private static final int B_CRACK_GROW_TICKS = 16;    // scattered cracks reveal over 0.80 s
     // Preserve V's original second-track cue; B's new ~2.74 s activation is followed
     // by the same one-second pause before the secondary track.
     private static final int SECOND_SOUND_TICK_V = 70;
@@ -150,6 +159,8 @@ public final class TimeEraseFractureEffect {
             new ArrayList<>(MAX_MEDIUM_FRAGMENT_COUNT);
     private static final List<FragmentShard> SMALL_FRAGMENTS =
             new ArrayList<>(MAX_SMALL_FRAGMENT_COUNT);
+    // Each entry is one immutable mesh plus its own abrupt spawn/break schedule.
+    private static final List<BFragmentPiece> B_FRAGMENT_PIECES = new ArrayList<>(600);
     // Generated meshes are immutable after creation and reused by seed.
     private static final Map<Long, RockMesh> ROCK_MESH_CACHE = new HashMap<>(128);
     private static final Map<Integer, PredictionSmoother> FUTURE_PREDICTIONS = new HashMap<>(64);
@@ -247,6 +258,7 @@ public final class TimeEraseFractureEffect {
                 GROUND_FRAGMENTS.clear();
         MEDIUM_FRAGMENTS.clear();
         SMALL_FRAGMENTS.clear();
+                B_FRAGMENT_PIECES.clear();
                 WORLD_CRACK_SEGMENTS.clear();
                 crackNetworkCreated = false;
                 groundCracksCreated = false;
@@ -283,6 +295,7 @@ public final class TimeEraseFractureEffect {
         GROUND_FRAGMENTS.clear();
         MEDIUM_FRAGMENTS.clear();
         SMALL_FRAGMENTS.clear();
+        B_FRAGMENT_PIECES.clear();
         WORLD_CRACK_SEGMENTS.clear();
         crackNetworkCreated = false;
         groundCrackBuildIndex = 0;
@@ -292,15 +305,18 @@ public final class TimeEraseFractureEffect {
         nextActivationFromB = false;
         pendingActivationInputExpiresAtNanos = 0L;
 
-        // V keeps the original eighteen moving terrain fragments. B skips capture.
-        if (effectStartedFromB) {
-            TimeEraseTerrainChunks.reset();
-        } else {
-            TimeEraseTerrainChunks.capture(level, player);
-        }
         centerX = player.getX();
         centerY = player.getY();
         centerZ = player.getZ();
+
+        // V retains its original terrain-island rendering exactly as before.
+        // B builds an independent set of grounded stone fragments and surface cracks.
+        if (effectStartedFromB) {
+            TimeEraseTerrainChunks.reset();
+            createBFragmentBreakup(level, player);
+        } else {
+            TimeEraseTerrainChunks.capture(level, player);
+        }
 
         elapsedTicks = 0;
         worldFadeStartNanos = 0L;
@@ -343,6 +359,7 @@ public final class TimeEraseFractureEffect {
         GROUND_FRAGMENTS.clear();
         MEDIUM_FRAGMENTS.clear();
         SMALL_FRAGMENTS.clear();
+        B_FRAGMENT_PIECES.clear();
         WORLD_CRACK_SEGMENTS.clear();
         crackNetworkCreated = false;
         groundCrackBuildIndex = 0;
@@ -892,10 +909,14 @@ public final class TimeEraseFractureEffect {
         return false;
     }
 
-    /** V renders its original moving terrain fragments; B deliberately renders none. */
+    /** V retains terrain islands; B renders a separate, grounded, rapidly crumbling rock field. */
     public static void render(PoseStack poseStack, MultiBufferSource.BufferSource buffer,
                               Camera camera, float partialTick) {
-        if (!effectActive || effectStartedFromB) return;
+        if (!effectActive) return;
+        if (effectStartedFromB) {
+            renderBFragmentBreakup(poseStack, buffer, camera, partialTick);
+            return;
+        }
         TimeEraseTerrainChunks.render(poseStack, buffer, camera, elapsedTicks + partialTick);
     }
 
@@ -905,6 +926,284 @@ public final class TimeEraseFractureEffect {
      * Generate the bounded large/medium/small stone-fragment set across a 13-block radius.
      * The total number of visible debris meshes never exceeds 300.
      */
+
+    /**
+     * B snapshots exposed top-surface blocks within ten blocks of the player.
+     * The chunks are independent low-poly stone meshes resting on the ground:
+     * they never launch upward, hover, or move into the camera.
+     */
+    private static void createBFragmentBreakup(ClientLevel level, LocalPlayer player) {
+        B_FRAGMENT_PIECES.clear();
+        BLOCKS.clear();
+        GROUND_ANCHORS.clear();
+        GROUND_CRACKS.clear();
+        WORLD_CRACK_SEGMENTS.clear();
+        if (level == null || player == null) return;
+
+        long seed = (((long) Math.floor(centerX)) * 0x9E3779B97F4A7C15L)
+                ^ (((long) Math.floor(centerZ)) * 0xC2B2AE3D27D4EB4FL)
+                ^ 0x4246524143545552L;
+        Random random = new Random(seed);
+        List<BlockSnapshot> candidates = new ArrayList<>(B_FRAGMENT_RADIUS * B_FRAGMENT_RADIUS * 4);
+        BlockPos.MutableBlockPos mutable = new BlockPos.MutableBlockPos();
+        int centerBlockX = (int) Math.floor(centerX);
+        int centerBlockZ = (int) Math.floor(centerZ);
+
+        for (int x = centerBlockX - B_FRAGMENT_RADIUS;
+             x <= centerBlockX + B_FRAGMENT_RADIUS; x++) {
+            for (int z = centerBlockZ - B_FRAGMENT_RADIUS;
+                 z <= centerBlockZ + B_FRAGMENT_RADIUS; z++) {
+                int dx = x - centerBlockX;
+                int dz = z - centerBlockZ;
+                if (dx * dx + dz * dz > B_FRAGMENT_RADIUS * B_FRAGMENT_RADIUS) continue;
+
+                int surfaceY = findTerrainSurfaceY(level, x, z);
+                if (surfaceY == Integer.MIN_VALUE) continue;
+                mutable.set(x, surfaceY, z);
+                BlockState state = level.getBlockState(mutable);
+                if (state.isAir()
+                        || !state.getFluidState().isEmpty()
+                        || state.getRenderShape() == RenderShape.INVISIBLE
+                        || state.is(BlockTags.LEAVES)
+                        || state.is(BlockTags.LOGS)
+                        || !state.isSolidRender(level, mutable)) {
+                    continue;
+                }
+
+                BlockSnapshot snapshot = new BlockSnapshot(x, surfaceY, z, state);
+                candidates.add(snapshot);
+                BlockRecord anchor = new BlockRecord(level, snapshot);
+                BLOCKS.add(anchor);
+                GROUND_ANCHORS.add(anchor);
+            }
+        }
+
+        if (candidates.isEmpty()) return;
+
+        // Shared 3D trench meshes are generated once across the field, then
+        // revealed in scattered patches rather than a clean radial ring.
+        createWorldCrackNetwork();
+        buildGroundCracksBatch(GROUND_ANCHORS.size());
+        crackNetworkCreated = true;
+        groundCracksCreated = true;
+        groundCrackBuildIndex = GROUND_ANCHORS.size();
+
+        // Root counts are intentionally bounded. The cascades create many small
+        // children later, but never exceed the previous 300-mesh visual budget.
+        List<BFragmentPlacement> occupied = new ArrayList<>(24);
+        addBFragmentRoots(level, candidates, occupied, random,
+                0, 4, B_WAVE_ONE_START_TICK, B_WAVE_ONE_END_TICK, true);
+        addBFragmentRoots(level, candidates, occupied, random,
+                0, 2, B_WAVE_TWO_START_TICK, B_WAVE_TWO_END_TICK, false);
+        addBFragmentRoots(level, candidates, occupied, random,
+                1, 5, B_WAVE_ONE_START_TICK, B_WAVE_ONE_END_TICK, false);
+        addBFragmentRoots(level, candidates, occupied, random,
+                1, 3, B_WAVE_TWO_START_TICK, B_WAVE_TWO_END_TICK, false);
+        addBFragmentRoots(level, candidates, occupied, random,
+                2, 6, B_WAVE_ONE_START_TICK, B_WAVE_ONE_END_TICK, false);
+        addBFragmentRoots(level, candidates, occupied, random,
+                2, 4, B_WAVE_TWO_START_TICK, B_WAVE_TWO_END_TICK, false);
+    }
+
+    /**
+     * Pick a chaotic but non-overlapping set of root chunks. One low-profile
+     * giant may be placed directly beneath the player; its top stays below eye level.
+     */
+    private static void addBFragmentRoots(ClientLevel level,
+                                          List<BlockSnapshot> candidates,
+                                          List<BFragmentPlacement> occupied,
+                                          Random random, int stage, int count,
+                                          int waveStart, int waveEnd,
+                                          boolean reserveUnderfoot) {
+        if (count <= 0 || candidates.isEmpty()) return;
+        List<BlockSnapshot> order = new ArrayList<>(candidates);
+        int added = 0;
+
+        if (reserveUnderfoot && stage == 0) {
+            BlockSnapshot nearest = null;
+            double nearestDistanceSquared = 2.25D;
+            for (BlockSnapshot candidate : order) {
+                double dx = candidate.x + 0.5D - centerX;
+                double dz = candidate.z + 0.5D - centerZ;
+                double distanceSquared = dx * dx + dz * dz;
+                if (distanceSquared < nearestDistanceSquared) {
+                    nearestDistanceSquared = distanceSquared;
+                    nearest = candidate;
+                }
+            }
+            if (nearest != null && tryAddBFragmentRoot(level, nearest, occupied, random,
+                    stage, getBWaveSpawnTick(random, waveStart, waveEnd, 0, count), true)) {
+                order.remove(nearest);
+                added++;
+            }
+        }
+
+        Collections.shuffle(order, random);
+        for (BlockSnapshot candidate : order) {
+            if (added >= count) break;
+            int spawnTick = getBWaveSpawnTick(random, waveStart, waveEnd, added, count);
+            if (tryAddBFragmentRoot(level, candidate, occupied, random,
+                    stage, spawnTick, false)) {
+                added++;
+            }
+        }
+    }
+
+    private static boolean tryAddBFragmentRoot(ClientLevel level, BlockSnapshot source,
+                                                List<BFragmentPlacement> occupied,
+                                                Random random, int stage,
+                                                int spawnTick, boolean underfoot) {
+        float worldX = source.x + 0.5F;
+        float worldZ = source.z + 0.5F;
+        int meshClass = stage == 0 ? (underfoot ? 3 : 0) : stage == 1 ? 1 : 2;
+        float scale = stage == 0
+                ? 1.42F + random.nextFloat() * 0.22F
+                : stage == 1
+                ? 0.92F + random.nextFloat() * 0.18F
+                : 0.55F + random.nextFloat() * 0.15F;
+        RockMesh mesh = createRockMesh(new Random(random.nextLong()), meshClass);
+        GroundFragment fragment = createBGroundFragment(level, random, worldX, worldZ,
+                source.y + 1.0F, mesh, scale, Blocks.STONE.defaultBlockState());
+        float radius = getFragmentFootprintRadius(mesh, scale);
+
+        double dx = worldX - centerX;
+        double dz = worldZ - centerZ;
+        if (Math.sqrt(dx * dx + dz * dz) + radius > B_FRAGMENT_RADIUS - 0.12D) {
+            return false;
+        }
+
+        for (BFragmentPlacement previous : occupied) {
+            double px = worldX - previous.x;
+            double pz = worldZ - previous.z;
+            double minimumSeparation = radius + previous.radius + 0.16D;
+            if (px * px + pz * pz < minimumSeparation * minimumSeparation) {
+                return false;
+            }
+        }
+
+        occupied.add(new BFragmentPlacement(worldX, worldZ, radius));
+        addBFragmentCascade(fragment, radius, stage, spawnTick, true, random);
+        return true;
+    }
+
+    private static int getBWaveSpawnTick(Random random, int start, int end,
+                                         int index, int count) {
+        if (count <= 1 || index >= count - 1) return end;
+        int span = Math.max(1, end - start + 1);
+        float fraction = (index + random.nextFloat() * 0.55F) / (float) count;
+        return start + Math.min(span - 1, (int) (fraction * span));
+    }
+
+    /**
+     * Every visible parent is replaced abruptly by children, never alpha-faded.
+     * The children are confined to the parent's footprint and are spaced from
+     * one another, so a crumble never turns into a single overlapping pile.
+     */
+    private static void addBFragmentCascade(GroundFragment parent, float parentRadius,
+                                            int stage, int spawnTick, boolean root,
+                                            Random random) {
+        int lifetime = root ? 3 : getBFragmentChildLifetime(stage);
+        B_FRAGMENT_PIECES.add(new BFragmentPiece(parent, spawnTick, lifetime));
+        if (stage >= 4) return;
+
+        int childStage = stage + 1;
+        int childCount = stage == 0 ? 3 : 2;
+        float childRadius = parentRadius * (stage == 0 ? 0.34F : 0.39F);
+        float childOffset = parentRadius * (stage == 0 ? 0.48F : 0.50F);
+        float baseAngle = random.nextFloat() * (float) (Math.PI * 2.0D);
+        int childMeshClass = childStage == 1 ? 1 : 2;
+        float parentGroundTop = parent.y
+                + getLowestRotatedMeshY(parent.mesh, parent.pitch, parent.roll) * parent.scale
+                - 0.015F;
+
+        for (int i = 0; i < childCount; i++) {
+            RockMesh mesh = createRockMesh(new Random(random.nextLong()), childMeshClass);
+            float unitRadius = Math.max(0.001F, getFragmentFootprintRadius(mesh, 1.0F));
+            float scale = childRadius / unitRadius;
+            float angle = baseAngle
+                    + (float) (Math.PI * 2.0D * i / childCount)
+                    + (random.nextFloat() - 0.5F) * 0.10F;
+            float x = parent.x + (float) Math.cos(angle) * childOffset;
+            float z = parent.z + (float) Math.sin(angle) * childOffset;
+            GroundFragment child = createBGroundFragment(null, random, x, z,
+                    parentGroundTop, mesh, scale, parent.material);
+            float actualRadius = getFragmentFootprintRadius(mesh, scale);
+
+            // The chosen ratios fit every child inside the parent. This guard
+            // also protects unusual generated profiles from protruding.
+            if (childOffset + actualRadius > parentRadius * 0.94F) {
+                float allowedRadius = Math.max(0.025F, parentRadius * 0.94F - childOffset);
+                scale *= allowedRadius / Math.max(0.001F, actualRadius);
+                child = createBGroundFragment(null, random, x, z,
+                        parentGroundTop, mesh, scale, parent.material);
+                actualRadius = getFragmentFootprintRadius(mesh, scale);
+            }
+
+            addBFragmentCascade(child, actualRadius, childStage,
+                    spawnTick + lifetime, false, random);
+        }
+    }
+
+    private static int getBFragmentChildLifetime(int stage) {
+        return switch (stage) {
+            case 1, 2 -> 2; // each child crumbles again after 0.10 s
+            case 3, 4 -> 1; // crumbs and final dust break/disappear after 0.05 s
+            default -> 1;
+        };
+    }
+
+    private static GroundFragment createBGroundFragment(ClientLevel level, Random random,
+                                                         float x, float z, float fallbackGroundTop,
+                                                         RockMesh mesh, float scale,
+                                                         BlockState material) {
+        int surfaceY = level == null ? Integer.MIN_VALUE
+                : findTerrainSurfaceY(level, (int) Math.floor(x), (int) Math.floor(z));
+        float groundTop = surfaceY == Integer.MIN_VALUE
+                ? fallbackGroundTop : surfaceY + 1.0F;
+        float yaw = random.nextFloat() * 360.0F;
+        // A tiny tilt catches the light on chipped sides without lifting the rock.
+        float pitch = randomSignedFragmentTilt(random) * 0.025F;
+        float roll = randomSignedFragmentTilt(random) * 0.025F;
+        float y = groundTop + 0.015F
+                - getLowestRotatedMeshY(mesh, pitch, roll) * scale;
+        return new GroundFragment(x, y, z, scale, yaw, pitch, roll,
+                random.nextFloat() * (float) (Math.PI * 2.0D),
+                0.0F, 1.0F, material, mesh);
+    }
+
+    private static float getFragmentFootprintRadius(RockMesh mesh, float scale) {
+        float radius = 0.0F;
+        for (float[] vertex : mesh.vertices) {
+            float horizontal = (float) Math.sqrt(
+                    vertex[0] * vertex[0] + vertex[2] * vertex[2]);
+            radius = Math.max(radius, horizontal);
+        }
+        return radius * scale;
+    }
+
+    private static void renderBFragmentBreakup(PoseStack poseStack,
+                                               MultiBufferSource.BufferSource buffer,
+                                               Camera camera, float partialTick) {
+        float currentTick = elapsedTicks + partialTick;
+        if (currentTick >= B_FRAGMENT_END_TICK || B_FRAGMENT_PIECES.isEmpty()) return;
+
+        View view = new View(camera);
+        if (!isWorldFadeComplete()) {
+            renderGroundCracks(poseStack, buffer, view, partialTick, 0.0F);
+        }
+
+        List<GroundFragment> visible = new ArrayList<>(256);
+        for (BFragmentPiece piece : B_FRAGMENT_PIECES) {
+            if (currentTick >= piece.spawnTick
+                    && currentTick < piece.spawnTick + piece.lifetimeTicks) {
+                visible.add(piece.fragment);
+            }
+        }
+        if (!visible.isEmpty()) {
+            renderGroundFragments(visible, poseStack, buffer, view, currentTick, 1.0F);
+        }
+    }
+
     private static void createGroundFragments(ClientLevel level, LocalPlayer player) {
         GROUND_FRAGMENTS.clear();
         MEDIUM_FRAGMENTS.clear();
@@ -1391,7 +1690,7 @@ public final class TimeEraseFractureEffect {
                 (float) centerZ + (random.nextFloat() - 0.5F) * 0.22F
         );
 
-        int primaryCount = 8 + random.nextInt(2);
+        int primaryCount = effectStartedFromB ? 7 + random.nextInt(3) : 8 + random.nextInt(2);
         List<List<CrackPoint>> primaryPaths = new ArrayList<>(primaryCount);
         List<Float> primaryWidths = new ArrayList<>(primaryCount);
         List<Float> primaryLips = new ArrayList<>(primaryCount);
@@ -1402,7 +1701,9 @@ public final class TimeEraseFractureEffect {
             float angle = angularOffset
                     + (float) (Math.PI * 2.0D * i / primaryCount)
                     + (random.nextFloat() - 0.5F) * 0.24F;
-            float length = 20.0F + random.nextFloat() * 9.0F;
+            float length = effectStartedFromB
+                    ? 6.5F + random.nextFloat() * 3.0F
+                    : 20.0F + random.nextFloat() * 9.0F;
             float halfWidth = 0.052F + random.nextFloat() * 0.022F;
             float lipHeight = 0.034F + random.nextFloat() * 0.024F;
             List<CrackPoint> path = createWorldCrackBranch(
@@ -1426,7 +1727,8 @@ public final class TimeEraseFractureEffect {
                 CrackPoint point = parent.get(i);
                 double dx = point.x - centerX;
                 double dz = point.z - centerZ;
-                if (Math.sqrt(dx * dx + dz * dz) < RADIUS - 5.0D) {
+                if (Math.sqrt(dx * dx + dz * dz)
+                        < (effectStartedFromB ? B_FRAGMENT_RADIUS - 1.6D : RADIUS - 5.0D)) {
                     candidates.add(i);
                 }
             }
@@ -1447,7 +1749,9 @@ public final class TimeEraseFractureEffect {
                 float side = random.nextBoolean() ? 1.0F : -1.0F;
                 float branchAngle = tangent
                         + side * (0.48F + random.nextFloat() * 0.92F);
-                float branchLength = 4.2F + random.nextFloat() * 7.6F;
+                float branchLength = effectStartedFromB
+                        ? 2.0F + random.nextFloat() * 3.8F
+                        : 4.2F + random.nextFloat() * 7.6F;
                 float branchWidth = primaryWidths.get(pathIndex)
                         * (0.62F + random.nextFloat() * 0.18F);
                 float branchLip = primaryLips.get(pathIndex)
@@ -1468,7 +1772,10 @@ public final class TimeEraseFractureEffect {
                     float forkAngle = forkTangent
                             + forkSide * (0.58F + random.nextFloat() * 0.86F);
                     List<CrackPoint> fineFork = createWorldCrackBranch(
-                            fork, forkAngle, 2.4F + random.nextFloat() * 3.8F,
+                            fork, forkAngle,
+                            effectStartedFromB
+                                    ? 1.2F + random.nextFloat() * 2.1F
+                                    : 2.4F + random.nextFloat() * 3.8F,
                             0.56F, random);
                     addWorldCrackPath(fineFork,
                             branchWidth * (0.48F + random.nextFloat() * 0.16F),
@@ -1508,7 +1815,7 @@ public final class TimeEraseFractureEffect {
             double radialX = nextX - centerX;
             double radialZ = nextZ - centerZ;
             double radialLength = Math.sqrt(radialX * radialX + radialZ * radialZ);
-            double maxRadius = RADIUS - 0.45D;
+            double maxRadius = (effectStartedFromB ? B_FRAGMENT_RADIUS : RADIUS) - 0.45D;
             if (radialLength > maxRadius) {
                 double scale = maxRadius / radialLength;
                 nextX = (float) (centerX + radialX * scale);
@@ -1843,6 +2150,9 @@ public final class TimeEraseFractureEffect {
         float z = record.z + (start.z + end.z) * 0.5F;
         double dx = x - centerX;
         double dz = z - centerZ;
+        if (effectStartedFromB) {
+            return random.nextFloat();
+        }
         float radial = (float) (Math.sqrt(dx * dx + dz * dz) / (double) RADIUS);
         float jitter = (random.nextFloat() - 0.5F) * 0.085F;
         return Math.max(0.0F, Math.min(1.0F, radial + jitter));
@@ -1852,9 +2162,11 @@ public final class TimeEraseFractureEffect {
                                            MultiBufferSource.BufferSource buffer,
                                            View camera, float partialTick,
                                            float dissolveProgress) {
+        float crackStartTick = effectStartedFromB ? 0.0F : CRACK_START_TICK;
+        float crackDuration = effectStartedFromB ? B_CRACK_GROW_TICKS : CRACK_GROW_TICKS;
         float growth = Math.max(0.0F, Math.min(1.0F,
-                (elapsedTicks + partialTick - CRACK_START_TICK) / (float) CRACK_GROW_TICKS));
-        if (growth <= 0.0F && elapsedTicks < CRACK_START_TICK) return;
+                (elapsedTicks + partialTick - crackStartTick) / crackDuration));
+        if (growth <= 0.0F && elapsedTicks < crackStartTick) return;
 
         VertexConsumer consumer = buffer.getBuffer(ROCK_RENDER_TYPE);
         for (GroundCrack crack : GROUND_CRACKS) {
@@ -3166,6 +3478,28 @@ public final class TimeEraseFractureEffect {
         double inverseLength = 1.0D / Math.sqrt(lengthSquared);
         double dot = (dx * view.lookX + dy * view.lookY + dz * view.lookZ) * inverseLength;
         return dot > -0.65D;
+    }
+
+    private static final class BFragmentPiece {
+        final GroundFragment fragment;
+        final int spawnTick;
+        final int lifetimeTicks;
+
+        BFragmentPiece(GroundFragment fragment, int spawnTick, int lifetimeTicks) {
+            this.fragment = fragment;
+            this.spawnTick = spawnTick;
+            this.lifetimeTicks = lifetimeTicks;
+        }
+    }
+
+    private static final class BFragmentPlacement {
+        final float x, z, radius;
+
+        BFragmentPlacement(float x, float z, float radius) {
+            this.x = x;
+            this.z = z;
+            this.radius = radius;
+        }
     }
 
     private static final class FragmentShard {

@@ -1060,8 +1060,8 @@ public final class TimeEraseFractureEffect {
         float scale = stage == 0
                 ? (1.42F + random.nextFloat() * 0.22F) * (underfoot ? 1.0F : 0.55F)
                 : stage == 1
-                ? (0.92F + random.nextFloat() * 0.18F) * 0.72F
-                : (0.55F + random.nextFloat() * 0.15F) * 0.90F;
+                ? (0.92F + random.nextFloat() * 0.18F) * 0.60F
+                : (0.55F + random.nextFloat() * 0.15F) * 0.58F;
         RockMesh mesh = createRockMesh(new Random(random.nextLong()), meshClass);
         GroundFragment fragment = createBGroundFragment(level, random, worldX, worldZ,
                 source.y + 1.0F, mesh, scale, Blocks.STONE.defaultBlockState());

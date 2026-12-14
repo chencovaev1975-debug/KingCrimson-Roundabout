@@ -223,10 +223,19 @@ replace_once(
     powers,
     "    public void tickPower() {",
     """    public void tickPower() {
-        if (!self.level().isClientSide() && timeEraseCooldownBTicks > 0) {
+        // Creative mode has no Time Erase cooldown. Clear both the dedicated
+        // B timer and Roundabout's shared V cooldown while in Creative.
+        if (self instanceof Player player && player.isCreative()) {
+            if (timeEraseCooldownBTicks > 0) {
+                timeEraseCooldownBTicks = 0;
+            }
+            if (onCooldown(PowerIndex.SKILL_4)) {
+                setCooldownMax(PowerIndex.SKILL_4, -1, -1);
+            }
+        } else if (!self.level().isClientSide() && timeEraseCooldownBTicks > 0) {
             timeEraseCooldownBTicks--;
         }""",
-    "tick independent B Time Erase cooldown"
+    "clear both Time Erase cooldowns while in Creative"
 )
 replace_once(
     powers,
@@ -252,7 +261,8 @@ replace_once(
             }
             return;
         }
-        if (timeEraseCooldownBTicks > 0) {
+        if (!(self instanceof Player player && player.isCreative())
+                && timeEraseCooldownBTicks > 0) {
             return;
         }
         // Validate the initial activation on the server. The active-cut stop
@@ -267,6 +277,7 @@ replace_once(
     private void timeErase(boolean startedFromB) {
         if (!self.level().isClientSide() && self instanceof ServerPlayer sp) {
             if (!timeEraseActive
+                    && !(self instanceof Player player && player.isCreative())
                     && (startedFromB ? timeEraseCooldownBTicks > 0 : onCooldown(PowerIndex.SKILL_4))) {
                 return;
             }
@@ -278,7 +289,11 @@ replace_once(
     """                timeEraseActive = false;
                 setCooldown(PowerIndex.SKILL_4,getTimeEraseCooldown());""",
     """                timeEraseActive = false;
-                if (timeEraseStartedFromB) {
+                if (self instanceof Player player && player.isCreative()) {
+                    // Neither V nor B receives a cooldown when a cut ends in Creative.
+                    timeEraseCooldownBTicks = 0;
+                    setCooldownMax(PowerIndex.SKILL_4, -1, -1);
+                } else if (timeEraseStartedFromB) {
                     timeEraseCooldownBTicks = 15 * 20;
                 } else {
                     setCooldown(PowerIndex.SKILL_4,getTimeEraseCooldown());
@@ -305,7 +320,8 @@ replace_once(
         }
     }""",
     """    public void timeEraseClient(){
-        if (!onCooldown(PowerIndex.SKILL_4)) {
+        if ((self instanceof Player player && player.isCreative())
+                || !onCooldown(PowerIndex.SKILL_4)) {
             if (!hasBlock() && canAttackLight()) {
                 if (canExecuteMoveWithLevel(getTimeEraseLevel())) {
                     ClientUtil.sendControlData();

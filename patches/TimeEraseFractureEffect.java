@@ -167,7 +167,6 @@ public final class TimeEraseFractureEffect {
     private static boolean previousAbilityActive;
     private static boolean effectActive;
     private static boolean nextActivationFromB;
-    private static boolean previousBKeyDown;
     private static boolean effectStartedFromB;
     private static long pendingActivationInputExpiresAtNanos;
     private static boolean secondSoundPlayed;
@@ -185,17 +184,24 @@ public final class TimeEraseFractureEffect {
 
     private TimeEraseFractureEffect() {}
 
-    /** Remember the physical key and return true only for a fresh B press. */
-    public static boolean noteAbilityFourInput(boolean vKeyDown, boolean bKeyDown) {
-        boolean bJustPressed = bKeyDown && !previousBKeyDown;
-        previousBKeyDown = bKeyDown;
-        boolean bOnly = bKeyDown && !vKeyDown;
+    /**
+     * B arrives as a queued, one-shot key event. Accept it even during an active
+     * cut so the server can stop B without accidentally stopping V.
+     */
+    public static boolean noteAbilityFourInput(boolean vKeyDown, boolean bKeyPressed) {
+        if (bKeyPressed) {
+            if (!effectActive && !previousAbilityActive) {
+                nextActivationFromB = true;
+                pendingActivationInputExpiresAtNanos = System.nanoTime() + 5_000_000_000L;
+            }
+            return true;
+        }
         if (effectActive || previousAbilityActive) return false;
-        if (vKeyDown || bKeyDown) {
-            nextActivationFromB = bOnly;
+        if (vKeyDown) {
+            nextActivationFromB = false;
             pendingActivationInputExpiresAtNanos = System.nanoTime() + 5_000_000_000L;
         }
-        return bJustPressed && bOnly;
+        return false;
     }
 
     public static void tick(LocalPlayer player, boolean abilityActive) {
@@ -342,7 +348,6 @@ public final class TimeEraseFractureEffect {
         capturedLevel = null;
         previousAbilityActive = false;
         effectActive = false;
-        previousBKeyDown = false;
         nextActivationFromB = false;
         effectStartedFromB = false;
         pendingActivationInputExpiresAtNanos = 0L;

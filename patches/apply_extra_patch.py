@@ -129,12 +129,12 @@ replace_once(
     """                    KeyInputs.MoveKey4(player, ((Minecraft) (Object) this), roundabout$sameKeyOne(KeyInputRegistry.abilityFourKey),
                             this.options);""",
     """                    boolean abilityFourVDown = roundabout$sameKeyOne(KeyInputRegistry.abilityFourKey);
-                    boolean abilityFourBDown = roundabout$sameKeyOne(KeyInputRegistry.abilityFourBKey);
+                    boolean abilityFourBPressed = KeyInputRegistry.abilityFourBKey.consumeClick();
                     boolean activateTimeEraseB =
                             net.hydra.jojomod.client.TimeEraseFractureEffect.noteAbilityFourInput(
-                                    abilityFourVDown, abilityFourBDown);
+                                    abilityFourVDown, abilityFourBPressed);
                     KeyInputs.MoveKey4(player, ((Minecraft) (Object) this),
-                            abilityFourVDown, this.options);
+                            abilityFourVDown && !abilityFourBPressed, this.options);
                     if (activateTimeEraseB
                             && PowerTypes.hasStandActivelyEquipped(player)
                             && !((StandUser) player).roundabout$isSealed()
@@ -242,8 +242,17 @@ replace_once(
 
     /** Starts B's Time Erase without sharing V's cooldown. */
     public void timeEraseB() {
-        if (self.level().isClientSide() || !(self instanceof ServerPlayer)
-                || timeEraseActive || timeEraseCooldownBTicks > 0) {
+        if (self.level().isClientSide() || !(self instanceof ServerPlayer)) {
+            return;
+        }
+        if (timeEraseActive) {
+            // B only stops a cut that B itself started; it must never stop V.
+            if (timeEraseStartedFromB) {
+                timeErase(true);
+            }
+            return;
+        }
+        if (timeEraseCooldownBTicks > 0) {
             return;
         }
         timeErase(true);
@@ -300,9 +309,13 @@ replace_once(
         }
     }
 
-    /** B's activation has a dedicated packet and is validated by its own server cooldown. */
+    /** B starts its own cut or sends a stop request when its cut is already active. */
     public void timeEraseBClient() {
-        if (!isUsingTimeErase() && !hasBlock() && canAttackLight()
+        if (isUsingTimeErase()) {
+            C2SPacketUtil.trySingleBytePacket(PacketDataIndex.SINGLE_BYTE_TIME_ERASE_B);
+            return;
+        }
+        if (!hasBlock() && canAttackLight()
                 && canExecuteMoveWithLevel(getTimeEraseLevel())) {
             ClientUtil.sendControlData();
             C2SPacketUtil.trySingleBytePacket(PacketDataIndex.SINGLE_BYTE_TIME_ERASE_B);

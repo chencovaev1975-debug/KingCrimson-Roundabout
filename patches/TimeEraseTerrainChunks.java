@@ -274,7 +274,8 @@ public final class TimeEraseTerrainChunks {
         if (target.size() >= MAX_BLOCKS_PER_CHUNK
                 || state.isAir()
                 || !state.getFluidState().isEmpty()
-                || state.getRenderShape() != RenderShape.MODEL) {
+                || state.getRenderShape() != RenderShape.MODEL
+                || TimeEraseFractureEffect.shouldExcludeCapturedBlock(state)) {
             return;
         }
         long key = BlockPos.asLong(x, y, z);

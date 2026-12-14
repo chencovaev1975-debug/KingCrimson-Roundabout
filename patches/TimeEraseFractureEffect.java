@@ -110,6 +110,8 @@ public final class TimeEraseFractureEffect {
     private static final int B_WAVE_TWO_START_TICK = 24;
     private static final int B_WAVE_TWO_END_TICK = 27;   // second wave is shorter
     private static final int B_FRAGMENT_END_TICK = 36;   // 1.80 s
+    // Retained for the unused legacy crack helper; B no longer calls that renderer.
+    private static final int B_CRACK_GROW_TICKS = 16;
     // Preserve V's original second-track cue; B's new ~2.74 s activation is followed
     // by the same one-second pause before the secondary track.
     private static final int SECOND_SOUND_TICK_V = 70;

@@ -369,9 +369,10 @@ if "roundabout$hideTimeEraseChests" not in renderer_source:
             net.minecraft.client.renderer.blockentity.BlockEntityRenderDispatcher dispatcher,
             net.minecraft.world.level.block.entity.BlockEntity blockEntity,
             float partialTick, PoseStack poseStack, MultiBufferSource buffer) {
-        // Hide every block-entity model during the erased scene: chests, hoppers,
-        // brewing stands, barrels, shulker boxes and any other container block.
-        if (TimeEraseFractureEffect.shouldHideWorldObjects()) {
+        // Beds and all chest variants must disappear from the very first frame;
+        // other block entities retain the existing post-fade world-hide behavior.
+        if (TimeEraseFractureEffect.shouldHideTimeEraseBlockEntity(blockEntity)
+                || TimeEraseFractureEffect.shouldHideWorldObjects()) {
             return;
         }
         dispatcher.render(blockEntity, partialTick, poseStack, buffer);

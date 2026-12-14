@@ -58,6 +58,67 @@ jobs:
           test "$(head -c 4 patches/assets/time_erase_b_activation.ogg)" = "OggS"
           echo "B-only activation recording verified."
 
+      - name: Increase B activation recording loudness
+        id: boost_b_audio
+        working-directory: addon
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE="patches/assets/time_erase_b_activation.ogg"
+          TEMP="$RUNNER_TEMP/time_erase_b_activation_boosted.ogg"
+          BEFORE="$RUNNER_TEMP/b_audio_before.txt"
+          AFTER="$RUNNER_TEMP/b_audio_after.txt"
+
+          command -v ffmpeg
+          command -v ffprobe
+
+          ffmpeg -hide_banner -nostats -i "$SOURCE" -af volumedetect -f null - 2>"$BEFORE"
+          ffmpeg -hide_banner -y -i "$SOURCE" \
+            -af "volume=8dB,alimiter=limit=0.891:level=disabled:attack=5:release=50" \
+            -c:a libvorbis -q:a 7 "$TEMP"
+          ffmpeg -hide_banner -nostats -i "$TEMP" -af volumedetect -f null - 2>"$AFTER"
+
+          before_mean="$(awk '/mean_volume:/ {print $(NF-1); exit}' "$BEFORE")"
+          before_peak="$(awk '/max_volume:/ {print $(NF-1); exit}' "$BEFORE")"
+          after_mean="$(awk '/mean_volume:/ {print $(NF-1); exit}' "$AFTER")"
+          after_peak="$(awk '/max_volume:/ {print $(NF-1); exit}' "$AFTER")"
+
+          test -n "$before_mean"
+          test -n "$before_peak"
+          test -n "$after_mean"
+          test -n "$after_peak"
+          awk -v before="$before_mean" -v after="$after_mean" 'BEGIN { exit !(after > before) }'
+          awk -v peak="$after_peak" 'BEGIN { exit !(peak <= -0.1) }'
+
+          before_duration="$(ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$SOURCE")"
+          after_duration="$(ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 "$TEMP")"
+          awk -v before="$before_duration" -v after="$after_duration" 'BEGIN { d=before-after; if (d<0) d=-d; exit !(d <= 0.03) }'
+
+          install -m 0644 "$TEMP" "$SOURCE"
+          size="$(stat -c '%s' "$SOURCE")"
+          sha256="$(sha256sum "$SOURCE" | cut -d ' ' -f1)"
+          {
+            echo "size=$size"
+            echo "sha256=$sha256"
+            echo "before_mean=$before_mean"
+            echo "before_peak=$before_peak"
+            echo "after_mean=$after_mean"
+            echo "after_peak=$after_peak"
+          } >> "$GITHUB_OUTPUT"
+
+          {
+            echo "## B activation sound level check"
+            echo "| Measure | Before | After |"
+            echo "|---|---:|---:|"
+            echo "| Mean level | ${before_mean} dB | ${after_mean} dB |"
+            echo "| Peak level | ${before_peak} dBFS | ${after_peak} dBFS |"
+            echo ""
+            echo "Applied +8 dB gain with a -1 dBFS limiter. Duration preserved within 0.03 s."
+            echo "Output: ${size} bytes, SHA-256 `$sha256`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          echo "B audio amplified and objectively re-measured: mean ${before_mean} -> ${after_mean} dB; peak ${before_peak} -> ${after_peak} dBFS."
+
       - name: Apply King Crimson visual patch
         working-directory: roundabout
         run: |
@@ -93,7 +154,7 @@ jobs:
 
           verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg" "35988" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
           verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg" "112591" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
-          verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_b_activation.ogg" "12739" "66e95988434636317ae84387a195ec9b81d6db82aad174a47405b4cc5fd2e66d"
+          verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_b_activation.ogg" "${{ steps.boost_b_audio.outputs.size }}" "${{ steps.boost_b_audio.outputs.sha256 }}"
 
       # X-only audio replacement; V's Time Erase resources remain independently hash-checked.
       - name: Install and verify Time Skip X recording only
@@ -174,13 +235,12 @@ jobs:
             echo "$asset: original OGG bytes verified ($expected_size bytes, SHA-256 matched)."
           }
 
-          # The source OGGs are independently validated before installation;
-          # matching these exact hashes in the JAR proves the shipped bytes
-          # are the same originals and avoids depending on runner ffmpeg packages.
+          # Verify the original recordings and the dynamically amplified B recording
+          # inside the final JAR, not merely in the working directory.
           verify_embedded_audio "assets/roundabout/sounds/king_crimson_barrage.ogg" "48786" "cc863718fde8ee7c2ac6e3279fd17b28a4c3eaf83a519396ef7ff4867da88948"
           verify_embedded_audio "assets/roundabout/sounds/time_erase_full.ogg" "35988" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
           verify_embedded_audio "assets/roundabout/sounds/time_erase_pvp_main.ogg" "112591" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
-          verify_embedded_audio "assets/roundabout/sounds/time_erase_b_activation.ogg" "12739" "66e95988434636317ae84387a195ec9b81d6db82aad174a47405b4cc5fd2e66d"
+          verify_embedded_audio "assets/roundabout/sounds/time_erase_b_activation.ogg" "${{ steps.boost_b_audio.outputs.size }}" "${{ steps.boost_b_audio.outputs.sha256 }}"
           if [ "${{ steps.install_time_skip_x_audio.outcome }}" = "success" ]; then
             verify_embedded_audio "assets/roundabout/sounds/skip_time_1.ogg" "21420" "ccb0fa89d4e3c3453a9e24cf8fd720810def71b1af6804f8d10fd63d120dbaf5"
             unzip -p "$JAR_FILE" "assets/roundabout/sounds/skip_time_2.ogg" > "$TEMP_DIR/skip_time_2.ogg"

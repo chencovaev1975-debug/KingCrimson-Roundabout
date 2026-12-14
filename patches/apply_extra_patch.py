@@ -84,8 +84,8 @@ print("Applied barrage input-stop, 30-block mob view radius, Nether Sprouts excl
 
 
 # Add B as a second physical key for the existing fourth ability slot.
-# Both V and B feed the same MoveKey4 call, so ability logic, sounds,
-# cooldowns and server packets remain identical and are never double-fired.
+# V keeps the normal fourth-ability route; B sends a dedicated Time Erase request
+# with its own cooldown and variant-specific client visual/audio handling.
 key_registry = root / "common/src/main/java/net/hydra/jojomod/client/KeyInputRegistry.java"
 replace_once(
     key_registry,
@@ -136,6 +136,8 @@ replace_once(
                     KeyInputs.MoveKey4(player, ((Minecraft) (Object) this),
                             abilityFourVDown, this.options);
                     if (activateTimeEraseB
+                            && PowerTypes.hasStandActivelyEquipped(player)
+                            && !((StandUser) player).roundabout$isSealed()
                             && ((StandUser) player).roundabout$getStandPowers()
                             instanceof PowersKingCrimson kingCrimson) {
                         kingCrimson.timeEraseBClient();
@@ -158,7 +160,7 @@ for language_path, old, new in [
 ]:
     replace_once(language_path, old, new, f"localize the extra fourth-ability key in {language_path.name}")
 
-print("Added B as an additional key for the same fourth ability used by V.")
+print("Added B as an independent Time Erase activation with its own server cooldown.")
 
 
 

@@ -506,13 +506,38 @@ public final class TimeEraseFractureEffect {
      * vertical center is clearly below the local world-surface height.
      */
     public static boolean shouldHideTimeEraseEntity(net.minecraft.world.entity.Entity entity) {
-        if (entity == null || !effectActive) return false;
+        if (entity == null) return false;
+
+        LocalPlayer viewer = Minecraft.getInstance().player;
+
+        // Hide a player who is currently in Time Erase from every other client.
+        // This runs before EntityRenderDispatcher, removing the body, armor,
+        // held items, name tag and shadow in one pass.
+        if (entity instanceof Player player
+                && player != viewer
+                && net.hydra.jojomod.event.index.PowerTypes.isErasingTime(player)) {
+            return true;
+        }
+
+        // Hide any clone left by an earlier activation, plus the owner's Stand,
+        // so no duplicate body or unattached Stand remains visible to observers.
+        if (entity instanceof KingCrimsonCloneEntity clone
+                && clone.getPlayer() != null
+                && net.hydra.jojomod.event.index.PowerTypes.isErasingTime(clone.getPlayer())) {
+            return true;
+        }
+        if (entity instanceof StandEntity stand
+                && stand.getUser() instanceof Player owner
+                && owner != viewer
+                && net.hydra.jojomod.event.index.PowerTypes.isErasingTime(owner)) {
+            return true;
+        }
+
+        if (!effectActive) return false;
         if (entity instanceof net.minecraft.world.entity.projectile.AbstractArrow) return true;
         if (!(entity instanceof net.minecraft.world.entity.Mob)) return false;
 
         // Apply the 30-block mob view limit from the beginning of the cut.
-        // Players and stand entities are not affected.
-        LocalPlayer viewer = Minecraft.getInstance().player;
         if (viewer != null && entity.distanceToSqr(viewer) > 900.0D) return true;
 
         if (!shouldHideWorldObjects()) return false;

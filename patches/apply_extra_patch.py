@@ -14,6 +14,21 @@ def replace_once(path: Path, old: str, new: str, label: str) -> None:
 # Stop the locally emitted barrage sound at the moment the attack input is
 # released. The sound manager tracks the exact local SoundInstance.
 powers = root / "common/src/main/java/net/hydra/jojomod/stand/powers/PowersKingCrimson.java"
+
+replace_once(
+    powers,
+    """    public KingCrimsonCloneEntity activeClone = null;""",
+    """    public KingCrimsonCloneEntity activeClone = null;
+    private boolean timeEraseCloneSuppressed = false;""",
+    "track clone-free Time Erase so it does not self-cancel"
+)
+replace_once(
+    powers,
+    """            if (isErasingTime() && activeClone == null){""",
+    """            if (isErasingTime() && activeClone == null && !timeEraseCloneSuppressed){""",
+    "preserve clone-free Time Erase while the ability is active"
+)
+
 replace_once(
     powers,
     """    @Override
@@ -298,14 +313,15 @@ replace_once(
                 } else {
                     setCooldown(PowerIndex.SKILL_4,getTimeEraseCooldown());
                 }
-                timeEraseStartedFromB = false;""",
+                timeEraseStartedFromB = false;
+                timeEraseCloneSuppressed = false;""",
     "apply cooldown to the ability variant that actually ran"
 )
 replace_once(
     powers,
     "            } else {\n                spawnClone();\n                timeEraseActive = true;",
-    "            } else {\n                timeEraseStartedFromB = startedFromB;\n                spawnClone();\n                timeEraseActive = true;",
-    "remember which Time Erase variant is active"
+    "            } else {\n                timeEraseStartedFromB = startedFromB;\n                timeEraseCloneSuppressed = true;\n                activeClone = null;\n                timeEraseActive = true;",
+    "remove the server-side King Crimson clone from Time Erase"
 )
 replace_once(
     powers,

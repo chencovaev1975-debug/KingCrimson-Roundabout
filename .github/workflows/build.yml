@@ -42,9 +42,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p patches/assets
-          cat patches/assets/time_erase_b_activation_parts/part*.b64 | tr -d '\r\n' | base64 --decode > patches/assets/time_erase_b_activation.ogg
-          test "$(stat -c '%s' patches/assets/time_erase_b_activation.ogg)" = "7866"
-          test "$(sha256sum patches/assets/time_erase_b_activation.ogg | cut -d ' ' -f1)" = "4ef0e4bce0c90efa07a363cab5bd703796e7b0fbf42144ae62c8eac78f52cf78"
+          test -f patches/assets/time_erase_b_activation.ogg
+          test "$(stat -c '%s' patches/assets/time_erase_b_activation.ogg)" = "12739"
+          test "$(sha256sum patches/assets/time_erase_b_activation.ogg | cut -d ' ' -f1)" = "66e95988434636317ae84387a195ec9b81d6db82aad174a47405b4cc5fd2e66d"
           echo "B-only activation recording assembled and verified."
 
       - name: Verify the B-only activation recording is available
@@ -53,8 +53,8 @@ jobs:
         run: |
           set -euo pipefail
           test -f patches/assets/time_erase_b_activation.ogg
-          test "$(stat -c '%s' patches/assets/time_erase_b_activation.ogg)" = "7866"
-          test "$(sha256sum patches/assets/time_erase_b_activation.ogg | cut -d ' ' -f1)" = "4ef0e4bce0c90efa07a363cab5bd703796e7b0fbf42144ae62c8eac78f52cf78"
+          test "$(stat -c '%s' patches/assets/time_erase_b_activation.ogg)" = "12739"
+          test "$(sha256sum patches/assets/time_erase_b_activation.ogg | cut -d ' ' -f1)" = "66e95988434636317ae84387a195ec9b81d6db82aad174a47405b4cc5fd2e66d"
           test "$(head -c 4 patches/assets/time_erase_b_activation.ogg)" = "OggS"
           echo "B-only activation recording verified."
 
@@ -93,7 +93,7 @@ jobs:
 
           verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_full.ogg" "35988" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
           verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_pvp_main.ogg" "112591" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
-          verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_b_activation.ogg" "7866" "4ef0e4bce0c90efa07a363cab5bd703796e7b0fbf42144ae62c8eac78f52cf78"
+          verify_source_audio "common/src/main/resources/assets/roundabout/sounds/time_erase_b_activation.ogg" "12739" "66e95988434636317ae84387a195ec9b81d6db82aad174a47405b4cc5fd2e66d"
 
       # X-only audio replacement; V's Time Erase resources remain independently hash-checked.
       - name: Install and verify Time Skip X recording only
@@ -180,7 +180,7 @@ jobs:
           verify_embedded_audio "assets/roundabout/sounds/king_crimson_barrage.ogg" "48786" "cc863718fde8ee7c2ac6e3279fd17b28a4c3eaf83a519396ef7ff4867da88948"
           verify_embedded_audio "assets/roundabout/sounds/time_erase_full.ogg" "35988" "dcd0c0605d5de30c0a7129394ccc469c6390f94b2d3b61678c5076bf8d8159ee"
           verify_embedded_audio "assets/roundabout/sounds/time_erase_pvp_main.ogg" "112591" "847606ee5bcbee29cec4d4f651aecf86bf8a96b01be8019de92e51d02d0a9996"
-          verify_embedded_audio "assets/roundabout/sounds/time_erase_b_activation.ogg" "7866" "4ef0e4bce0c90efa07a363cab5bd703796e7b0fbf42144ae62c8eac78f52cf78"
+          verify_embedded_audio "assets/roundabout/sounds/time_erase_b_activation.ogg" "12739" "66e95988434636317ae84387a195ec9b81d6db82aad174a47405b4cc5fd2e66d"
           if [ "${{ steps.install_time_skip_x_audio.outcome }}" = "success" ]; then
             verify_embedded_audio "assets/roundabout/sounds/skip_time_1.ogg" "21420" "ccb0fa89d4e3c3453a9e24cf8fd720810def71b1af6804f8d10fd63d120dbaf5"
             unzip -p "$JAR_FILE" "assets/roundabout/sounds/skip_time_2.ogg" > "$TEMP_DIR/skip_time_2.ogg"

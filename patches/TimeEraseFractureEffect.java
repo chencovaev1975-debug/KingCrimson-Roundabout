@@ -167,6 +167,7 @@ public final class TimeEraseFractureEffect {
     private static boolean previousAbilityActive;
     private static boolean effectActive;
     private static boolean nextActivationFromB;
+    private static boolean previousBKeyDown;
     private static boolean effectStartedFromB;
     private static long pendingActivationInputExpiresAtNanos;
     private static boolean secondSoundPlayed;
@@ -184,13 +185,17 @@ public final class TimeEraseFractureEffect {
 
     private TimeEraseFractureEffect() {}
 
-    /** Remember the physical key that initiated the shared fourth ability. */
-    public static void noteAbilityFourInput(boolean vKeyDown, boolean bKeyDown) {
-        if (effectActive || previousAbilityActive) return;
+    /** Remember the physical key and return true only for a fresh B press. */
+    public static boolean noteAbilityFourInput(boolean vKeyDown, boolean bKeyDown) {
+        boolean bJustPressed = bKeyDown && !previousBKeyDown;
+        previousBKeyDown = bKeyDown;
+        boolean bOnly = bKeyDown && !vKeyDown;
+        if (effectActive || previousAbilityActive) return false;
         if (vKeyDown || bKeyDown) {
-            nextActivationFromB = bKeyDown;
+            nextActivationFromB = bOnly;
             pendingActivationInputExpiresAtNanos = System.nanoTime() + 5_000_000_000L;
         }
+        return bJustPressed && bOnly;
     }
 
     public static void tick(LocalPlayer player, boolean abilityActive) {
@@ -337,6 +342,7 @@ public final class TimeEraseFractureEffect {
         capturedLevel = null;
         previousAbilityActive = false;
         effectActive = false;
+        previousBKeyDown = false;
         nextActivationFromB = false;
         effectStartedFromB = false;
         pendingActivationInputExpiresAtNanos = 0L;
@@ -460,6 +466,15 @@ public final class TimeEraseFractureEffect {
         return effectActive && isWorldFadeComplete();
     }
 
+    /** Beds and chest blocks are intentionally excluded from both captured terrain passes. */
+    public static boolean shouldExcludeCapturedBlock(BlockState state) {
+        if (state == null) return true;
+        net.minecraft.world.level.block.Block block = state.getBlock();
+        return block instanceof net.minecraft.world.level.block.BedBlock
+                || block instanceof net.minecraft.world.level.block.ChestBlock
+                || block == Blocks.ENDER_CHEST;
+    }
+
     /**
      * Remove fish and cave-dwelling mobs from the local Time Erase scene.
      * Fish are hidden everywhere; other mobs are hidden only when their
@@ -467,6 +482,7 @@ public final class TimeEraseFractureEffect {
      */
     public static boolean shouldHideTimeEraseEntity(net.minecraft.world.entity.Entity entity) {
         if (entity == null || !effectActive) return false;
+        if (entity instanceof net.minecraft.world.entity.projectile.AbstractArrow) return true;
         if (!(entity instanceof net.minecraft.world.entity.Mob)) return false;
 
         // Apply the 30-block mob view limit from the beginning of the cut.
@@ -738,7 +754,8 @@ public final class TimeEraseFractureEffect {
                 BlockState surfaceState = level.getBlockState(scanPos);
                 if (!surfaceState.isAir()
                         && surfaceState.getFluidState().isEmpty()
-                        && surfaceState.getRenderShape() != RenderShape.INVISIBLE) {
+                        && surfaceState.getRenderShape() != RenderShape.INVISIBLE
+                        && !shouldExcludeCapturedBlock(surfaceState)) {
                     surfaceSnapshots.add(new BlockSnapshot(x, surfaceY, z, surfaceState));
                 }
 
@@ -751,7 +768,8 @@ public final class TimeEraseFractureEffect {
                     BlockState state = level.getBlockState(scanPos);
                     if (state.isAir()
                             || !state.getFluidState().isEmpty()
-                            || state.getRenderShape() == RenderShape.INVISIBLE) {
+                            || state.getRenderShape() == RenderShape.INVISIBLE
+                            || shouldExcludeCapturedBlock(state)) {
                         continue;
                     }
 

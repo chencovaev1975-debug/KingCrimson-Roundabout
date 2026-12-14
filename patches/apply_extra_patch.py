@@ -255,6 +255,12 @@ replace_once(
         if (timeEraseCooldownBTicks > 0) {
             return;
         }
+        // Validate the initial activation on the server. The active-cut stop
+        // above deliberately bypasses these checks so B can always end its cut.
+        if (hasBlock() || !canAttackLight()
+                || !canExecuteMoveWithLevel(getTimeEraseLevel())) {
+            return;
+        }
         timeErase(true);
     }
 
@@ -273,7 +279,7 @@ replace_once(
                 setCooldown(PowerIndex.SKILL_4,getTimeEraseCooldown());""",
     """                timeEraseActive = false;
                 if (timeEraseStartedFromB) {
-                    timeEraseCooldownBTicks = getTimeEraseCooldown();
+                    timeEraseCooldownBTicks = 15 * 20;
                 } else {
                     setCooldown(PowerIndex.SKILL_4,getTimeEraseCooldown());
                 }
@@ -309,17 +315,14 @@ replace_once(
         }
     }
 
-    /** B starts its own cut or sends a stop request when its cut is already active. */
+    /**
+     * Always send B's discrete press to the server. The server decides whether
+     * it starts B (with cooldown and move checks) or stops an active B cut.
+     * This avoids relying on a possibly stale client-side timeEraseActive flag.
+     */
     public void timeEraseBClient() {
-        if (isUsingTimeErase()) {
-            C2SPacketUtil.trySingleBytePacket(PacketDataIndex.SINGLE_BYTE_TIME_ERASE_B);
-            return;
-        }
-        if (!hasBlock() && canAttackLight()
-                && canExecuteMoveWithLevel(getTimeEraseLevel())) {
-            ClientUtil.sendControlData();
-            C2SPacketUtil.trySingleBytePacket(PacketDataIndex.SINGLE_BYTE_TIME_ERASE_B);
-        }
+        ClientUtil.sendControlData();
+        C2SPacketUtil.trySingleBytePacket(PacketDataIndex.SINGLE_BYTE_TIME_ERASE_B);
     }""",
     "add B-specific client activation"
 )

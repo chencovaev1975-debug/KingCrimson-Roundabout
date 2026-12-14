@@ -104,12 +104,12 @@ public final class TimeEraseFractureEffect {
     // B-only breakup: ten-block ground field, two irregular appearance waves,
     // and a hard 1.80-second visual end. V keeps its original timing and meshes.
     private static final int B_FRAGMENT_RADIUS = 10;
+    private static final int B_ROOT_COUNT_MULTIPLIER = 5;
     private static final int B_WAVE_ONE_START_TICK = 13; // surface starts disappearing at 0.65 s
     private static final int B_WAVE_ONE_END_TICK = 23;   // first wave lasts about 0.50 s
     private static final int B_WAVE_TWO_START_TICK = 24;
     private static final int B_WAVE_TWO_END_TICK = 27;   // second wave is shorter
     private static final int B_FRAGMENT_END_TICK = 36;   // 1.80 s
-    private static final int B_CRACK_GROW_TICKS = 16;    // scattered cracks reveal over 0.80 s
     // Preserve V's original second-track cue; B's new ~2.74 s activation is followed
     // by the same one-second pause before the secondary track.
     private static final int SECOND_SOUND_TICK_V = 70;
@@ -929,8 +929,8 @@ public final class TimeEraseFractureEffect {
 
     /**
      * B snapshots exposed top-surface blocks within ten blocks of the player.
-     * The chunks are independent low-poly stone meshes resting on the ground:
-     * they never launch upward, hover, or move into the camera.
+     * Only low-poly stone debris is rendered on the ground; the surface is not cracked.
+     * Fragments remain grounded and never launch upward, hover, or move into the camera.
      */
     private static void createBFragmentBreakup(ClientLevel level, LocalPlayer player) {
         B_FRAGMENT_PIECES.clear();
@@ -980,29 +980,26 @@ public final class TimeEraseFractureEffect {
 
         if (candidates.isEmpty()) return;
 
-        // Shared 3D trench meshes are generated once across the field, then
-        // revealed in scattered patches rather than a clean radial ring.
-        createWorldCrackNetwork();
-        buildGroundCracksBatch(GROUND_ANCHORS.size());
-        crackNetworkCreated = true;
-        groundCracksCreated = true;
-        groundCrackBuildIndex = GROUND_ANCHORS.size();
+        // B is a debris-only effect: no crack network or trench geometry is generated.
+        crackNetworkCreated = false;
+        groundCracksCreated = false;
+        groundCrackBuildIndex = 0;
 
-        // Root counts are intentionally bounded. The cascades create many small
-        // children later, but never exceed the previous 300-mesh visual budget.
+        // Five times as many roots as the previous B pass; smaller footprints
+        // let the full field stay dense without forcing fragments to overlap.
         List<BFragmentPlacement> occupied = new ArrayList<>(24);
         addBFragmentRoots(level, candidates, occupied, random,
-                0, 4, B_WAVE_ONE_START_TICK, B_WAVE_ONE_END_TICK, true);
+                0, 4 * B_ROOT_COUNT_MULTIPLIER, B_WAVE_ONE_START_TICK, B_WAVE_ONE_END_TICK, true);
         addBFragmentRoots(level, candidates, occupied, random,
-                0, 2, B_WAVE_TWO_START_TICK, B_WAVE_TWO_END_TICK, false);
+                0, 2 * B_ROOT_COUNT_MULTIPLIER, B_WAVE_TWO_START_TICK, B_WAVE_TWO_END_TICK, false);
         addBFragmentRoots(level, candidates, occupied, random,
-                1, 5, B_WAVE_ONE_START_TICK, B_WAVE_ONE_END_TICK, false);
+                1, 5 * B_ROOT_COUNT_MULTIPLIER, B_WAVE_ONE_START_TICK, B_WAVE_ONE_END_TICK, false);
         addBFragmentRoots(level, candidates, occupied, random,
-                1, 3, B_WAVE_TWO_START_TICK, B_WAVE_TWO_END_TICK, false);
+                1, 3 * B_ROOT_COUNT_MULTIPLIER, B_WAVE_TWO_START_TICK, B_WAVE_TWO_END_TICK, false);
         addBFragmentRoots(level, candidates, occupied, random,
-                2, 6, B_WAVE_ONE_START_TICK, B_WAVE_ONE_END_TICK, false);
+                2, 6 * B_ROOT_COUNT_MULTIPLIER, B_WAVE_ONE_START_TICK, B_WAVE_ONE_END_TICK, false);
         addBFragmentRoots(level, candidates, occupied, random,
-                2, 4, B_WAVE_TWO_START_TICK, B_WAVE_TWO_END_TICK, false);
+                2, 4 * B_ROOT_COUNT_MULTIPLIER, B_WAVE_TWO_START_TICK, B_WAVE_TWO_END_TICK, false);
     }
 
     /**
@@ -1053,14 +1050,18 @@ public final class TimeEraseFractureEffect {
                                                 List<BFragmentPlacement> occupied,
                                                 Random random, int stage,
                                                 int spawnTick, boolean underfoot) {
-        float worldX = source.x + 0.5F;
-        float worldZ = source.z + 0.5F;
+        // Jitter centers within each source column so five times as many pieces
+        // can occupy the same radius without forming a rigid block grid.
+        float worldX = underfoot ? source.x + 0.5F
+                : source.x + 0.18F + random.nextFloat() * 0.64F;
+        float worldZ = underfoot ? source.z + 0.5F
+                : source.z + 0.18F + random.nextFloat() * 0.64F;
         int meshClass = stage == 0 ? (underfoot ? 3 : 0) : stage == 1 ? 1 : 2;
         float scale = stage == 0
-                ? 1.42F + random.nextFloat() * 0.22F
+                ? (1.42F + random.nextFloat() * 0.22F) * (underfoot ? 1.0F : 0.55F)
                 : stage == 1
-                ? 0.92F + random.nextFloat() * 0.18F
-                : 0.55F + random.nextFloat() * 0.15F;
+                ? (0.92F + random.nextFloat() * 0.18F) * 0.72F
+                : (0.55F + random.nextFloat() * 0.15F) * 0.90F;
         RockMesh mesh = createRockMesh(new Random(random.nextLong()), meshClass);
         GroundFragment fragment = createBGroundFragment(level, random, worldX, worldZ,
                 source.y + 1.0F, mesh, scale, Blocks.STONE.defaultBlockState());
@@ -1188,11 +1189,8 @@ public final class TimeEraseFractureEffect {
         if (currentTick >= B_FRAGMENT_END_TICK || B_FRAGMENT_PIECES.isEmpty()) return;
 
         View view = new View(camera);
-        if (!isWorldFadeComplete()) {
-            renderGroundCracks(poseStack, buffer, view, partialTick, 0.0F);
-        }
-
-        List<GroundFragment> visible = new ArrayList<>(256);
+        // B deliberately renders only grounded stone fragments. There is no crack pass.
+        List<GroundFragment> visible = new ArrayList<>(512);
         for (BFragmentPiece piece : B_FRAGMENT_PIECES) {
             if (currentTick >= piece.spawnTick
                     && currentTick < piece.spawnTick + piece.lifetimeTicks) {

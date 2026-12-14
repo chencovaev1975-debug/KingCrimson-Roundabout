@@ -69,6 +69,8 @@ jobs:
           BEFORE="$RUNNER_TEMP/b_audio_before.txt"
           AFTER="$RUNNER_TEMP/b_audio_after.txt"
 
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
           command -v ffmpeg
           command -v ffprobe
 
